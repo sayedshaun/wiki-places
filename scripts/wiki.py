@@ -5,6 +5,7 @@ One request at a time with a short pause, Wikimedia's `maxlag`, and a wait (as l
 the snapshot is built once a month, so it may be slow but must never be rude to a shared public service.
 """
 
+import gzip
 import json
 import os
 import time
@@ -74,10 +75,18 @@ class Wiki:
                 req = urllib.request.Request(
                     url,
                     data=body,
-                    headers={"User-Agent": user_agent(), "Accept": "application/json"},
+                    headers={
+                        "User-Agent": user_agent(),
+                        "Accept": "application/json",
+                        # compressed answers, as Wikimedia asks of bots: a tenth of the traffic
+                        "Accept-Encoding": "gzip",
+                    },
                 )
                 with urllib.request.urlopen(req, timeout=90) as r:
-                    data = json.load(r)
+                    raw = r.read()
+                    if r.headers.get("Content-Encoding") == "gzip":
+                        raw = gzip.decompress(raw)
+                    data = json.loads(raw)
             except urllib.error.HTTPError as e:
                 if e.code == 429 or e.code >= 500:
                     asked = e.headers.get("Retry-After", "")
@@ -266,7 +275,8 @@ def wikidata(w: Wiki, qids: list[str]) -> dict[str, dict]:
             action="wbgetentities",
             ids="|".join(batch),
             props="labels|descriptions|claims|sitelinks",
-            languages="en",
+            # "mul" is the name for every language, which Wikidata keeps instead of an identical English one
+            languages="en|mul",
         )
         for qid, e in (d.get("entities") or {}).items():
             if e.get("missing") is not None:
@@ -279,7 +289,11 @@ def wikidata(w: Wiki, qids: list[str]) -> dict[str, dict]:
                     if claim.get("rank") == "preferred":
                         break
             out[qid] = {
-                "label": ((e.get("labels") or {}).get("en") or {}).get("value"),
+                "label": (
+                    (e.get("labels") or {}).get("en")
+                    or (e.get("labels") or {}).get("mul")
+                    or {}
+                ).get("value"),
                 "description": ((e.get("descriptions") or {}).get("en") or {}).get(
                     "value"
                 ),

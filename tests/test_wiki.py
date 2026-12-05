@@ -1,5 +1,6 @@
 """Tests of the request loop (no network):  python3 -I -m unittest discover -s tests"""
 
+import gzip
 import io
 import json
 import pathlib
@@ -12,10 +13,18 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "scripts
 import wiki
 
 
+class Answer(io.BytesIO):
+    """A urlopen answer, gzip-compressed as Wikimedia sends it when asked."""
+
+    def __init__(self, body: dict):
+        super().__init__(gzip.compress(json.dumps(body).encode()))
+        self.headers = {"Content-Encoding": "gzip"}
+
+
 def answers(*bodies):
     """urlopen stand-in that gives the bodies in turn."""
     it = iter(bodies)
-    return lambda *a, **k: io.BytesIO(json.dumps(next(it)).encode())
+    return lambda *a, **k: Answer(next(it))
 
 
 BUSY = {"error": {"code": "maxlag", "lag": 7}}
@@ -42,6 +51,30 @@ class WaitTest(unittest.TestCase):
             self.assertRaisesRegex(RuntimeError, "still busy"),
         ):
             w.get("https://example.org/w/api.php")
+
+
+@mock.patch.dict("os.environ", {"WIKI_PLACES_CONTACT": "test"})
+class WikidataTest(unittest.TestCase):
+    def test_name_for_every_language_and_wikipedia_count(self):
+        entity = {
+            "labels": {"mul": {"value": "Douglas Adams"}},
+            "sitelinks": {
+                "enwiki": {},
+                "frwiki": {},
+                "commonswiki": {},
+                "enwikiquote": {},
+            },
+        }
+        with (
+            mock.patch(
+                "urllib.request.urlopen", answers({"entities": {"Q42": entity}})
+            ),
+            mock.patch("time.sleep"),
+        ):
+            got = wiki.wikidata(wiki.Wiki(log=lambda _: None), ["Q42"])
+        self.assertEqual(
+            (got["Q42"]["label"], got["Q42"]["sites"]), ("Douglas Adams", 2)
+        )
 
 
 if __name__ == "__main__":
