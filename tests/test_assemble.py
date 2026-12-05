@@ -164,7 +164,7 @@ class BuildTest(unittest.TestCase):
         )
         images = {
             ("en", "Sajek_view.jpg"): {
-                "thumb": "https://upload.wikimedia.org/x/960px-Sajek_view.jpg",
+                "thumb": "https://upload.wikimedia.org/x/960px-Sajek_view.jpg?utm_source=x",
                 "thumb_width": 960,
                 "page": "https://commons.wikimedia.org/wiki/File:Sajek_view.jpg",
                 "artist": '<a href="/u">Some &amp; One</a>',
@@ -209,9 +209,11 @@ class BuildTest(unittest.TestCase):
                     "summary",
                     "summary_lang",
                     "text_source",
+                    "wikidata",
                 ]
             ),
         )
+        self.assertEqual((sajek["wikidata"], chimbuk["wikidata"]), ("", "Q2"))
         self.assertEqual(
             sajek["text_source"]["url"], "https://en.wikipedia.org/?curid=1"
         )
@@ -229,6 +231,12 @@ class BuildTest(unittest.TestCase):
             photos["wp-1"]["url"], "https://upload.wikimedia.org/x/500px-Sajek_view.jpg"
         )
         self.assertNotIn("bnwp-8", photos)
+
+    def test_a_photo_without_a_licence_is_left_out(self):
+        kept = select([page(1, "Sajek Valley", lon=90.9, image="Sajek_view.jpg")])
+        images = {("en", "Sajek_view.jpg"): {"thumb": "https://x/a.jpg", "license": ""}}
+        _, photos = assemble.build(kept, TYPES, area_of, {}, images)
+        self.assertEqual(photos, {})
 
     def test_popularity_counts_every_language_by_its_wikipedias(self):
         kept = select(

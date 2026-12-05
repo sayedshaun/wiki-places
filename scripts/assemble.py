@@ -230,12 +230,13 @@ def build(
                 "license_url": TEXT_LICENSE["url"],
             },
         }
-        if r.get("qid"):
-            place["wikidata"] = r["qid"]
+        place["wikidata"] = r.get("qid") or ""
         places.append(place)
         img = images.get((r["wiki"], r["image"])) if r.get("image") else None
-        if img and img.get("thumb"):
-            large = img["thumb"]
+        # a photo is only shown with its licence, so one without a licence is left out
+        if img and img.get("thumb") and img.get("license"):
+            # without the tracking query Wikimedia adds to thumbnail links (?utm_…)
+            large = img["thumb"].split("?", 1)[0]
             # Wikimedia makes a 500 px copy only of a photo wider than that; a small
             # original is its own thumbnail
             small = (
