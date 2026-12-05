@@ -39,6 +39,12 @@ def api(lang: str) -> str:
     return f"https://{lang}.wikipedia.org/w/api.php"
 
 
+# Wikimedia's maxlag: the API refuses while its replicas are more seconds behind than this, and the request waits
+MAXLAG = 5
+# after SLOW_AFTER seconds of refusals, accept MAXLAG_SLOW for SLOW_FOR seconds
+MAXLAG_SLOW, SLOW_AFTER, SLOW_FOR = 30, 600, 3600
+
+
 class Wiki:
     def __init__(
         self, pause: float = 0.25, tries: int = 7, patience: float = 7200, log=print
@@ -49,28 +55,33 @@ class Wiki:
         self.patience = patience
         self.log = log
         self.calls = 0
+        # hosts whose replicas have lagged past MAXLAG for SLOW_AFTER seconds: until when they are asked with MAXLAG_SLOW
+        self.slow_until: dict[str, float] = {}
 
     def get(self, endpoint: str, **params) -> dict:
         """One API request, tried again after a pause when the server is busy or asks us to slow down."""
         params = {
             "format": "json",
             "formatversion": "2",
-            "maxlag": "5",
             **{k: str(v) for k, v in params.items()},
         }
-        query = urllib.parse.urlencode(params)
-        # a batch of 50 long titles (photo file names) is too long for a URL (414): such a request is sent as a POST, which the API reads the same
-        url, body = (
-            (endpoint + "?" + query, None)
-            if len(query) < MAX_URL
-            else (endpoint, query.encode())
-        )
+        host = urllib.parse.urlsplit(endpoint).netloc
         wait = 3.0
         tries, waited = 0, 0.0
+        slow_since = None
         while tries < self.tries:
             time.sleep(self.pause)
             self.calls += 1
             tries += 1
+            slow = time.monotonic() < self.slow_until.get(host, 0)
+            params["maxlag"] = str(MAXLAG_SLOW if slow else MAXLAG)
+            query = urllib.parse.urlencode(params)
+            # a batch of 50 long titles (photo file names) is too long for a URL (414): such a request is sent as a POST, which the API reads the same
+            url, body = (
+                (endpoint + "?" + query, None)
+                if len(query) < MAX_URL
+                else (endpoint, query.encode())
+            )
             try:
                 req = urllib.request.Request(
                     url,
@@ -124,6 +135,17 @@ class Wiki:
                 time.sleep(delay)
                 waited += delay
                 tries -= 1
+                # a replica that stays a little behind for long (Wikidata's, seen from some data centres, for hours): accept a
+                # larger lag for a while instead of waiting it out, as reads add little to its load; a large lag is still waited for
+                if error.get("code") == "maxlag" and not slow:
+                    slow_since = (
+                        slow_since if slow_since is not None else waited - delay
+                    )
+                    if waited - slow_since >= SLOW_AFTER:
+                        self.slow_until[host] = time.monotonic() + SLOW_FOR
+                        self.log(
+                            f"  {host} has been behind for {waited - slow_since:.0f} s: accepting up to {MAXLAG_SLOW} s for {SLOW_FOR // 60:.0f} min"
+                        )
                 wait = min(wait * 2, 120)
                 continue
             if error:

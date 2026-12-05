@@ -6,6 +6,7 @@ import json
 import pathlib
 import sys
 import unittest
+import urllib.parse
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "scripts"))
@@ -42,6 +43,27 @@ class WaitTest(unittest.TestCase):
         self.assertEqual(
             len(sleep.call_args_list), 6 + 5
         )  # a pause before each of 6 requests, and 5 waits
+
+    def test_a_long_small_lag_is_accepted_for_a_while(self):
+        sent = []
+        bodies = iter([{"error": {"code": "maxlag", "lag": 12}}] * 12 + [{"ok": 1}] * 2)
+
+        def urlopen(req, **_):
+            sent.append(
+                urllib.parse.parse_qs(urllib.parse.urlsplit(req.full_url).query)[
+                    "maxlag"
+                ][0]
+            )
+            return Answer(next(bodies))
+
+        w = wiki.Wiki(pause=0, log=lambda *_: None)
+        with mock.patch("urllib.request.urlopen", urlopen), mock.patch("time.sleep"):
+            w.get("https://example.org/w/api.php")
+            w.get("https://example.org/w/api.php")
+        # 5 until it has waited 600 s, then 30 for this request and the next
+        self.assertEqual(sent[0], "5")
+        self.assertEqual(sent[-2:], ["30", "30"])
+        self.assertLess(sent.index("30"), 12)
 
     def test_patience_runs_out(self):
         w = wiki.Wiki(pause=0, patience=20, log=lambda *_: None)

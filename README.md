@@ -100,7 +100,7 @@ parks), Wikivoyage for travellers' tips. They may become extra sources here late
 ```
 .github/workflows/monthly.yml   daily: builds what this month's release still lacks (two countries at a time), so it resumes after any stop
 scripts/build_places.py         builds one country, several, or all into out/<cc>/
-scripts/wiki.py                 polite Wikipedia / Wikidata / Commons access: one request at a time, maxlag, waits when asked
+scripts/wiki.py                 polite Wikipedia / Wikidata / Commons access (see Polite to Wikimedia)
 scripts/assemble.py             pages → places: in the country? a place to visit? duplicates, coordinates, popularity (pure, tested)
 scripts/areas.py, geo.py        districts and divisions: areas/<cc>/ when present, else geoBoundaries
 scripts/make_countries.py       writes countries/generated.json from Wikidata: ISO codes and the Wikipedias of official languages
@@ -147,6 +147,17 @@ month's places is not added, and its job fails, so GitHub sends you an e-mail. A
 
 GitHub pauses scheduled workflows in a public repository after 60 days without a commit; it e-mails first, and one click (or a
 commit) turns them back on.
+
+### Polite to Wikimedia
+
+The build follows Wikimedia's [API etiquette](https://www.mediawiki.org/wiki/API:Etiquette) and [User-Agent policy](https://meta.wikimedia.org/wiki/User-Agent_policy):
+
+- one request at a time in each country's build, at most two countries at once, with a short pause before each request;
+- a User-Agent that names the project and how to reach it (`WIKI_PLACES_CONTACT`, else this repository's address);
+- gzip-compressed answers, and batches of 50 pages or items per request;
+- `maxlag=5`: while Wikimedia's servers are behind, the build waits as long as they ask. Only when a replica has stayed a little behind
+  for ten minutes (Wikidata's, seen from some data centres, can for hours) does it accept up to 30 seconds for an hour;
+- on "too many requests" or a server error it waits (`Retry-After` when given) and slows down; it gives up on a country after two hours.
 
 ## Contributing
 
