@@ -156,7 +156,7 @@ The build follows Wikimedia's [API etiquette](https://www.mediawiki.org/wiki/API
 - a User-Agent that names the project and how to reach it (`WIKI_PLACES_CONTACT`, else this repository's address);
 - gzip-compressed answers, and batches of 50 pages or items per request;
 - `maxlag=5`: while Wikimedia's servers are behind, the build waits as long as they ask. Only when a replica has stayed a little behind
-  for ten minutes (Wikidata's, seen from some data centres, can for hours) does it accept up to 30 seconds for an hour;
+  for two minutes (Wikidata's, seen from some data centres, can for hours) does it accept up to 30 seconds for an hour;
 - on "too many requests" or a server error it waits (`Retry-After` when given) and slows down; it gives up on a country after two hours.
 
 ## Contributing

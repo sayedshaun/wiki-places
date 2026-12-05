@@ -42,7 +42,7 @@ def api(lang: str) -> str:
 # Wikimedia's maxlag: the API refuses while its replicas are more seconds behind than this, and the request waits
 MAXLAG = 5
 # after SLOW_AFTER seconds of refusals, accept MAXLAG_SLOW for SLOW_FOR seconds
-MAXLAG_SLOW, SLOW_AFTER, SLOW_FOR = 30, 600, 3600
+MAXLAG_SLOW, SLOW_AFTER, SLOW_FOR = 30, 120, 3600
 
 
 class Wiki:

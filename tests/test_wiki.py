@@ -60,7 +60,7 @@ class WaitTest(unittest.TestCase):
         with mock.patch("urllib.request.urlopen", urlopen), mock.patch("time.sleep"):
             w.get("https://example.org/w/api.php")
             w.get("https://example.org/w/api.php")
-        # 5 until it has waited 600 s, then 30 for this request and the next
+        # 5 until it has waited SLOW_AFTER, then 30 for this request and the next
         self.assertEqual(sent[0], "5")
         self.assertEqual(sent[-2:], ["30", "30"])
         self.assertLess(sent.index("30"), 12)
