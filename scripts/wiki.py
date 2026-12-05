@@ -40,7 +40,7 @@ def api(lang: str) -> str:
 
 class Wiki:
     def __init__(
-        self, pause: float = 0.25, tries: int = 7, patience: float = 1800, log=print
+        self, pause: float = 0.25, tries: int = 7, patience: float = 7200, log=print
     ):
         self.pause = pause
         self.tries = tries
