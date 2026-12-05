@@ -1,0 +1,319 @@
+"""
+Polite, read-only access to Wikipedia, Wikidata and Wikimedia Commons for the places snapshot (standard library only).
+
+One request at a time with a short pause, Wikimedia's `maxlag`, and a wait (as long as the server asks) on "too many requests":
+the snapshot is built once a month, so it may be slow but must never be rude to a shared public service.
+"""
+
+import json
+import os
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+
+def user_agent() -> str:
+    """Wikimedia asks every bot for a way to reach its operator: WIKI_PLACES_CONTACT (a URL or e-mail), else the GitHub repo running it."""
+    contact = os.environ.get("WIKI_PLACES_CONTACT") or (
+        f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}"
+        if os.environ.get("GITHUB_REPOSITORY") and os.environ.get("GITHUB_SERVER_URL")
+        else ""
+    )
+    if not contact:
+        raise SystemExit(
+            "Set WIKI_PLACES_CONTACT to a URL or e-mail where Wikimedia can reach you (their User-Agent policy)."
+        )
+    return f"wiki-places/1.0 (monthly places snapshot; {contact})"
+
+
+WIKIDATA = "https://www.wikidata.org/w/api.php"
+MAX_URL = (
+    1800  # characters of query string sent in a URL; longer ones go as a POST body
+)
+
+
+def api(lang: str) -> str:
+    """The Action API of one language's Wikipedia ("en", "bn")."""
+    return f"https://{lang}.wikipedia.org/w/api.php"
+
+
+class Wiki:
+    def __init__(self, pause: float = 0.25, tries: int = 7, log=print):
+        self.pause = pause
+        self.tries = tries
+        self.log = log
+        self.calls = 0
+
+    def get(self, endpoint: str, **params) -> dict:
+        """One API request, tried again after a pause when the server is busy or asks us to slow down."""
+        params = {
+            "format": "json",
+            "formatversion": "2",
+            "maxlag": "5",
+            **{k: str(v) for k, v in params.items()},
+        }
+        query = urllib.parse.urlencode(params)
+        # a batch of 50 long titles (photo file names) is too long for a URL (414): such a request is sent as a POST, which the API reads the same
+        url, body = (
+            (endpoint + "?" + query, None)
+            if len(query) < MAX_URL
+            else (endpoint, query.encode())
+        )
+        wait = 3.0
+        for _ in range(self.tries):
+            time.sleep(self.pause)
+            self.calls += 1
+            try:
+                req = urllib.request.Request(
+                    url,
+                    data=body,
+                    headers={"User-Agent": user_agent(), "Accept": "application/json"},
+                )
+                with urllib.request.urlopen(req, timeout=90) as r:
+                    data = json.load(r)
+            except urllib.error.HTTPError as e:
+                if e.code == 429 or e.code >= 500:
+                    asked = e.headers.get("Retry-After", "")
+                    delay = float(asked) if asked.isdigit() else wait
+                    self.log(
+                        f"  {e.code} from {urllib.parse.urlsplit(endpoint).netloc}, waiting {delay:.0f} s"
+                    )
+                    time.sleep(delay)
+                    wait = min(wait * 2, 300)
+                    continue
+                raise
+            except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+                self.log(f"  network error ({e}), waiting {wait:.0f} s")
+                time.sleep(wait)
+                wait = min(wait * 2, 300)
+                continue
+            error = data.get("error")
+            if error and error.get("code") in (
+                "maxlag",
+                "ratelimited",
+                "internal_api_error_DBQueryTimeoutError",
+            ):
+                time.sleep(wait)
+                wait = min(wait * 2, 300)
+                continue
+            if error:
+                raise RuntimeError(
+                    f"{endpoint}: {error.get('code')}: {error.get('info')}"
+                )
+            return data
+        raise RuntimeError(f"{endpoint}: no answer after {self.tries} tries")
+
+    def query(self, endpoint: str, **params) -> tuple[list[dict], dict[str, list]]:
+        """Every result of an action=query request, following `continue`: pages merged by id, lists (categorymembers, normalized) joined."""
+        pages: dict = {}
+        lists: dict[str, list] = {}
+        cont: dict = {}
+        while True:
+            d = self.get(endpoint, action="query", **params, **cont)
+            q = d.get("query", {})
+            for p in q.get("pages", []):
+                merged = pages.setdefault(p.get("pageid", p.get("title")), {})
+                for k, v in p.items():
+                    if isinstance(v, list) and isinstance(merged.get(k), list):
+                        merged[k] = merged[k] + v
+                    elif not merged.get(k):
+                        merged[k] = v
+            for k, v in q.items():
+                if k != "pages" and isinstance(v, list):
+                    lists.setdefault(k, []).extend(v)
+            if "continue" not in d:
+                return list(pages.values()), lists
+            cont = d["continue"]
+
+
+def chunks(items: list, n: int):
+    for i in range(0, len(items), n):
+        yield items[i : i + n]
+
+
+def category_pages(
+    w: Wiki, lang: str, category: str, depth: int, max_categories: int = 400
+) -> list[tuple[int, str]]:
+    """
+    The articles (page id, title) in a category and its sub-categories down to `depth` levels, in the order they were found.
+    Unlike a `deepcat:` search this never ranks or caps: a sight deep in "Tourist attractions in Bandarban District" is found
+    as surely as one at the top, and the noise a whole category tree brings (festivals, animals, cities) is left to the filters.
+    """
+    seen_cats = {category}
+    queue = [(category, 0)]
+    found: dict[int, str] = {}
+    while queue and len(seen_cats) <= max_categories:
+        cat, d = queue.pop(0)
+        _, lists = w.query(
+            api(lang),
+            list="categorymembers",
+            cmtitle=cat,
+            cmtype="page|subcat",
+            cmlimit="max",
+            cmprop="ids|title",
+        )
+        for m in lists.get("categorymembers", []):
+            if m.get("ns") == 0:
+                found.setdefault(m["pageid"], m["title"])
+            elif m.get("ns") == 14 and d < depth and m["title"] not in seen_cats:
+                seen_cats.add(m["title"])
+                queue.append((m["title"], d + 1))
+    return list(found.items())
+
+
+def page_details(w: Wiki, lang: str, pageids: list[int]) -> dict[int, dict]:
+    """Coordinates (with Wikipedia's country tag), short description, lead photo, Wikidata id and reading figure of each page."""
+    out: dict[int, dict] = {}
+    for batch in chunks(pageids, 50):
+        pages, _ = w.query(
+            api(lang),
+            pageids="|".join(map(str, batch)),
+            prop="coordinates|description|pageimages|pageprops|cirrusdoc",
+            coprop="country|globe",
+            colimit="max",
+            piprop="name",
+            ppprop="wikibase_item",
+            cdincludes="popularity_score",
+        )
+        for p in pages:
+            if "pageid" not in p or p.get("missing"):
+                continue
+            coord = next(
+                (
+                    c
+                    for c in p.get("coordinates") or []
+                    if c.get("globe", "earth") == "earth"
+                ),
+                None,
+            )
+            read = None
+            doc = p.get("cirrusdoc") or []
+            if doc:
+                read = (doc[0].get("source") or {}).get("popularity_score")
+            out[p["pageid"]] = {
+                "wiki": lang,
+                "pageid": p["pageid"],
+                "title": p["title"],
+                "description": p.get("description"),
+                "lat": coord["lat"] if coord else None,
+                "lon": coord["lon"] if coord else None,
+                "coord_country": coord.get("country") if coord else None,
+                "qid": (p.get("pageprops") or {}).get("wikibase_item"),
+                "image": p.get("pageimage"),
+                "popularity": read,
+            }
+    return out
+
+
+def extracts(w: Wiki, lang: str, pageids: list[int]) -> dict[int, str]:
+    """The lead section of each page as plain text (Wikipedia gives at most 20 whole leads per request)."""
+    out: dict[int, str] = {}
+    for batch in chunks(pageids, 20):
+        pages, _ = w.query(
+            api(lang),
+            pageids="|".join(map(str, batch)),
+            prop="extracts",
+            exintro="1",
+            explaintext="1",
+            exlimit="20",
+        )
+        for p in pages:
+            text = (p.get("extract") or "").strip()
+            if "pageid" in p and text:
+                out[p["pageid"]] = text
+    return out
+
+
+def wikidata(w: Wiki, qids: list[str]) -> dict[str, dict]:
+    """English label and description and coordinates (P625) of each Wikidata item."""
+    out: dict[str, dict] = {}
+    for batch in chunks(sorted(set(qids)), 50):
+        d = w.get(
+            WIKIDATA,
+            action="wbgetentities",
+            ids="|".join(batch),
+            props="labels|descriptions|claims",
+            languages="en",
+        )
+        for qid, e in (d.get("entities") or {}).items():
+            if e.get("missing") is not None:
+                continue
+            coord = None
+            for claim in (e.get("claims") or {}).get("P625", []):
+                v = ((claim.get("mainsnak") or {}).get("datavalue") or {}).get("value")
+                if v and claim.get("rank") != "deprecated":
+                    coord = (v["latitude"], v["longitude"])
+                    if claim.get("rank") == "preferred":
+                        break
+            out[qid] = {
+                "label": ((e.get("labels") or {}).get("en") or {}).get("value"),
+                "description": ((e.get("descriptions") or {}).get("en") or {}).get(
+                    "value"
+                ),
+                "coord": coord,
+            }
+    return out
+
+
+def local_categories(w: Wiki, lang: str, en_titles: list[str]) -> dict[str, str]:
+    """The same categories on another language's Wikipedia, found through Wikidata's links between them (no category name is written by hand)."""
+    out: dict[str, str] = {}
+    for batch in chunks(en_titles, 50):
+        # both links are asked for, so each answer can be matched back to the English title it came from
+        d = w.get(
+            WIKIDATA,
+            action="wbgetentities",
+            sites="enwiki",
+            titles="|".join(batch),
+            props="sitelinks",
+            sitefilter=f"enwiki|{lang}wiki",
+        )
+        for e in (d.get("entities") or {}).values():
+            links = e.get("sitelinks") or {}
+            if links.get("enwiki") and links.get(f"{lang}wiki"):
+                out[links["enwiki"]["title"]] = links[f"{lang}wiki"]["title"]
+    return out
+
+
+def image_info(w: Wiki, lang: str, files: list[str]) -> dict[str, dict]:
+    """
+    For each lead photo (file name as Wikipedia's page gives it): its addresses, author and licence. Only free files on Wikimedia
+    Commons are returned: a file kept on the Wikipedia itself is usually a non-free one used under fair use, which may not be passed on.
+    """
+    out: dict[str, dict] = {}
+    for batch in chunks(sorted(set(files)), 50):
+        pages, lists = w.query(
+            api(lang),
+            titles="|".join("File:" + f for f in batch),
+            prop="imageinfo",
+            iiprop="url|extmetadata",
+            iiurlwidth="960",
+            iiextmetadatafilter="Artist|LicenseShortName|LicenseUrl|NonFree|Credit",
+            iiextmetadatalanguage="en",
+        )
+        back = {n["to"]: n["from"] for n in lists.get("normalized", [])}
+        for p in pages:
+            info = (p.get("imageinfo") or [None])[0]
+            if not info or p.get("imagerepository") != "shared":
+                continue
+            meta = info.get("extmetadata") or {}
+
+            def m(key: str, meta: dict = meta) -> str:
+                return str((meta.get(key) or {}).get("value") or "")
+
+            if m("NonFree").strip().lower() in ("true", "1", "yes"):
+                continue
+            name = (
+                back.get(p["title"], p["title"]).removeprefix("File:").replace(" ", "_")
+            )
+            out[name] = {
+                "thumb": info.get("thumburl") or info.get("url"),
+                "thumb_width": info.get("thumbwidth") or info.get("width") or 0,
+                "original": info.get("url"),
+                "page": info.get("descriptionurl"),
+                "artist": m("Artist"),
+                "license": m("LicenseShortName"),
+                "license_url": m("LicenseUrl"),
+            }
+    return out

@@ -1,0 +1,121 @@
+# Builds every chosen country from Wikipedia and Wikidata on the 1st of each month and publishes the files as a GitHub Release. The
+# latest release always holds every country: one that failed or was not rebuilt keeps last month's files (scripts/publish.py).
+#
+# Which countries: the repository variable COUNTRIES (Settings → Secrets and variables → Actions → Variables), space separated, or
+# "all"; unset means all. A manual run (Actions → Monthly build → Run workflow) can name its own. No secrets are needed.
+
+name: Monthly build
+
+on:
+  schedule:
+    - cron: "0 3 1 * *"
+  workflow_dispatch:
+    inputs:
+      countries:
+        description: "Country codes separated by spaces (bd np), or all; empty for the COUNTRIES variable (default: all)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write # to publish the release
+
+concurrency:
+  group: monthly-build
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      countries: ${{ steps.list.outputs.countries }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Countries to build
+        id: list
+        env:
+          WANTED: ${{ inputs.countries || vars.COUNTRIES || 'all' }}
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'EOF'
+          import json, os
+          wanted = os.environ["WANTED"].lower().split()
+          known = [c["code"].lower() for c in json.load(open("config/countries.json")) if c.get("areas", True)]
+          if wanted == ["all"]:
+              wanted = known
+          unknown = [c for c in wanted if c not in known]
+          if unknown:
+              raise SystemExit(f"not in config/countries.json: {unknown}")
+          print("countries=" + json.dumps(wanted))
+          EOF
+
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      # Wikimedia asks bots to keep their requests few at a time: two countries at once, each one request at a time
+      max-parallel: 2
+      matrix:
+        country: ${{ fromJSON(needs.plan.outputs.countries) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tests
+        run: python3 -I -m unittest discover -s tests
+      - name: Keep geoBoundaries downloads between runs
+        uses: actions/cache@v4
+        with:
+          path: out/_areas
+          key: areas-${{ matrix.country }}-v1
+      - name: Build ${{ matrix.country }}
+        env:
+          WIKI_PLACES_CONTACT: ${{ vars.WIKI_PLACES_CONTACT }}
+        run: python3 -u -I scripts/build_places.py ${{ matrix.country }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: country-${{ matrix.country }}
+          path: out/${{ matrix.country }}/
+          if-no-files-found: ignore # a country with no places
+          retention-days: 7
+
+  publish:
+    needs: [plan, build]
+    # publish whatever was built, even when some countries failed (they are named in the run, and keep last month's files)
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: country-*
+          path: dist
+      - name: Last month's files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p prev out
+          gh release download --dir prev --pattern '*.json' || echo "No earlier release: this is the first."
+          for d in dist/country-*; do [ -d "$d" ] && cp -r "$d" "out/${d#dist/country-}"; done
+      - name: Put the release together
+        id: assemble
+        run: |
+          set +e
+          python3 -I scripts/publish.py --built out --previous prev --release release
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+      - name: Publish the release
+        if: steps.assemble.outputs.code != '2'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          day="$(date -u +%Y-%m-%d)"
+          gh release create "snapshot-$day-${{ github.run_number }}" release/*.json \
+            --title "Places snapshot $day" --notes-file release/notes.md --latest
+      - name: Fail when a country was refused
+        # its new build had far fewer places than last month's; the release kept last month's files for it. GitHub e-mails the failure.
+        if: steps.assemble.outputs.code != '0'
+        run: exit 1

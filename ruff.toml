@@ -1,0 +1,7 @@
+# Formatting for the Python in tools/ and firebase/tests/ (build and test scripts; nothing here ships in the app).
+# Run: ruff format tools firebase/tests
+line-length = 88
+target-version = "py310"
+
+[format]
+quote-style = "double"

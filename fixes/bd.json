@@ -1,0 +1,14 @@
+{
+ "about": "Our own corrections, applied on every build. Keys are a place id (wp-<page id>, bnwp-<page id>) or a Wikidata id (Q…). hide: places to leave out. rename: a better English name. coordinates: [longitude, latitude] for a place Wikipedia and Wikidata place wrongly or not at all. notes: why each fix is there.",
+ "hide": [],
+ "rename": {},
+ "coordinates": {
+  "wp-51940532": [
+   92.292,
+   23.3857
+  ]
+ },
+ "notes": {
+  "wp-51940532": "Sajek Valley: Wikipedia's coordinates (23.635, 92.49) lie in Mizoram, India; these are OpenStreetMap's for Sajek, Baghaichhari, Rangamati (checked 2026-12-04)."
+ }
+}

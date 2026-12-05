@@ -1,0 +1,134 @@
+# wiki-places
+
+Places worth visiting in every country (mosques, temples, forts, waterfalls, national parks, beaches and more), built once a month from
+Wikipedia and Wikidata and published as free JSON files. Every place has an English name, coordinates, its district and division, a
+popularity mark, the lead text of its Wikipedia page with the credit that text needs, and a link to its lead photo.
+
+Wikipedia's own search caps each category and leaves out pages without coordinates; this reads whole categories, both English Wikipedia
+and the country's own languages (Bangla for Bangladesh, Nepali for Nepal), fills coordinates from Wikidata, keeps only places in the
+country, and drops pages that are not places to visit.
+
+## Get the data
+
+Every month's files are a [GitHub Release](../../releases) of this repository. The latest one:
+
+```
+https://github.com/sayedshaun/wiki-places/releases/latest/download/bd-places.json
+https://github.com/sayedshaun/wiki-places/releases/latest/download/bd-place_images.json
+https://github.com/sayedshaun/wiki-places/releases/latest/download/bd-version.json
+https://github.com/sayedshaun/wiki-places/releases/latest/download/index.json        every country in the release
+```
+
+The latest release always holds every country: one whose build failed this month, or whose new build had far fewer places than the
+last (a sign that something broke), keeps the previous month's files, and the release notes say so.
+
+Download them for your own use or your build. An app with many users should not send every phone to GitHub: put a small cache in front
+(a Cloudflare Worker that fetches `releases/latest/download/<file>` and caches it does it for free) or copy the files to your own server. Licence: **CC BY-SA 4.0**, see [DATA_LICENSE.md](DATA_LICENSE.md).
+
+### `<cc>-places.json`: a list of places
+
+```json
+{
+  "id": "wp-51940532",
+  "slug": "sajek-valley",
+  "name": "Sajek Valley",
+  "district": "rangamati",
+  "division": "chattogram",
+  "latitude": 23.3857,
+  "longitude": 92.292,
+  "coordinate_source": "fixed",
+  "category": "hills",
+  "categories": ["hills"],
+  "description": "Tourist spot in Bangladesh",
+  "popularity": 4,
+  "tags": ["Hill stations"],
+  "sources": [{"title": "Wikipedia", "url": "https://en.wikipedia.org/?curid=51940532"}],
+  "wikipedia": "en:Sajek Valley",
+  "wikidata": "Q27925937",
+  "summary": "Sajek Valley (Bengali: সাজেক উপত্যকা) is a popular tourist spot in Bangladesh, …",
+  "summary_lang": "en",
+  "text_source": {"title": "Sajek Valley", "url": "https://en.wikipedia.org/?curid=51940532",
+                  "license": "CC BY-SA 4.0", "license_url": "https://creativecommons.org/licenses/by-sa/4.0/"}
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | `wp-<page id>` for an English Wikipedia page; `<lang>wp-<page id>` (`bnwp-1162292`) for a page only the country's own Wikipedia has. Stable while the page lives. |
+| `name`, `description` | English. A local-only page's English name and description come from Wikidata. |
+| `district`, `division` | Slugs of the country's second and first administrative levels (geoBoundaries, or the outlines in `areas/<cc>/`). |
+| `coordinate_source` | `wikipedia`, `wikidata`, or `fixed` (by `fixes/<cc>.json`). |
+| `category` | One of the categories in `config/place_types.json` (`religious`, `historical`, `nature`, `hills`, `waterfall`, `beach`, …). |
+| `popularity` | 2 to 5 from how much the English page is read, ranked within the country (top 2.5% get 5). Local-only pages get 2. |
+| `summary`, `summary_lang` | The page's lead section as plain text, in English when there is an English page, else the local language. Empty when there is none. |
+| `text_source` | **Show it wherever you show the summary**: the page, its link and its licence. |
+
+### `<cc>-place_images.json`: each place's lead photo, by place id
+
+```json
+{"wp-51940532": {"url": "https://upload.wikimedia.org/…/500px-….jpg", "url_large": "https://upload.wikimedia.org/…/960px-….jpg",
+                 "page": "https://commons.wikimedia.org/wiki/File:….jpg", "author": "…", "license": "CC BY-SA 4.0", "license_url": "…"}}
+```
+
+No photo is copied: these are links to Wikimedia's image servers. Only free files from Commons are kept; show `author` and `license`
+with the photo.
+
+### `<cc>-version.json`
+
+When it was built, how many places and photos, how many came from each language and where the coordinates came from, and the credits.
+
+## How it is built
+
+```
+.github/workflows/monthly.yml   on the 1st of each month: build each country (two at a time), publish a Release
+scripts/build_places.py         builds one country, several, or all into out/<cc>/
+scripts/wiki.py                 polite Wikipedia / Wikidata / Commons access: one request at a time, maxlag, waits when asked
+scripts/assemble.py             pages → places: in the country? a place to visit? duplicates, coordinates, popularity (pure, tested)
+scripts/areas.py, geo.py        districts and divisions: areas/<cc>/ when present, else geoBoundaries
+scripts/make_countries.py       writes countries/generated.json from Wikidata: ISO codes and the Wikipedias of official languages
+scripts/publish.py              puts the release together: this month's builds, last month's files for the rest, index.json
+config/countries.json           every country: code, its name as Wikipedia's categories write it, whether it has administrative areas
+config/place_types.json         the categories read in every country ("Mosques in {country}" → religious) and words that mark a non-place
+config/filters.json             more words that mark a non-place, matched as whole words
+countries/default.json          extra categories and how deep each is read, for every country
+countries/generated.json        generated by make_countries.py; never edited by hand
+countries/<cc>.json             one country's own settings over the two above
+fixes/<cc>.json                 corrections: hide, rename, move, each with a note
+areas/<cc>/                     a country's own district outlines when geoBoundaries' are not the ones wanted (Bangladesh)
+tests/                          unit tests, no network
+```
+
+**The data is never committed.** Git keeps every version of every file forever, so monthly data would make the repository grow without
+end; each month's files go into a Release instead (up to 2 GB a file, not counted in the repository's size). The repository holds
+only code and settings, a few MB. GitHub Actions is free and unlimited for public repositories, so the whole world can be rebuilt each
+month at no cost.
+
+### Run it yourself
+
+Python 3.11 or newer, standard library only.
+
+```
+export WIKI_PLACES_CONTACT=you@example.com      # Wikimedia asks every bot for a contact (sent in the User-Agent)
+python3 -I -m unittest discover -s tests
+python3 -I scripts/build_places.py bd --expect "Sajek Valley,Chimbuk hill"
+python3 -I scripts/build_places.py all --skip-days 20   # every country: a day or more; run again to carry on
+```
+
+### Settings of the monthly run (repository Settings → Secrets and variables → Actions)
+
+| Name | Kind | What |
+|---|---|---|
+| `COUNTRIES` | variable | Countries to build, space separated, or `all` (the default) |
+| `WIKI_PLACES_CONTACT` | variable | Contact sent to Wikimedia; the repository's URL when unset |
+
+No secrets are needed. A country whose new build has under 80% of last month's places keeps last month's files and the run is marked
+failed, so GitHub sends you an e-mail.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md): most help is a fix or a category for one country, no code needed.
+
+## Credits
+
+Wikipedia and Wikimedia Commons contributors (CC BY-SA 4.0 and each photo's own licence), Wikidata (CC0), geoBoundaries
+(www.geoboundaries.org, CC BY 4.0). Not affiliated with the Wikimedia Foundation.

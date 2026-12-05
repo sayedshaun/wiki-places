@@ -1,0 +1,176 @@
+{
+ "wikipedia": [
+  {
+   "label": "Mosques",
+   "category": "religious",
+   "wiki": "Mosques in {country}"
+  },
+  {
+   "label": "Hindu temples",
+   "category": "religious",
+   "wiki": "Hindu temples in {country}"
+  },
+  {
+   "label": "Buddhist sites",
+   "category": "religious",
+   "wiki": "Buddhist monasteries in {country}"
+  },
+  {
+   "label": "Churches",
+   "category": "religious",
+   "wiki": "Churches in {country}"
+  },
+  {
+   "label": "Museums",
+   "category": "historical",
+   "wiki": "Museums in {country}"
+  },
+  {
+   "label": "Forts",
+   "category": "historical",
+   "wiki": "Forts in {country}"
+  },
+  {
+   "label": "Palaces",
+   "category": "historical",
+   "wiki": "Palaces in {country}"
+  },
+  {
+   "label": "Mausoleums",
+   "category": "historical",
+   "wiki": "Mausoleums in {country}"
+  },
+  {
+   "label": "Archaeological sites",
+   "category": "historical",
+   "wiki": "Archaeological sites in {country}"
+  },
+  {
+   "label": "Monuments",
+   "category": "historical",
+   "wiki": "Monuments and memorials in {country}",
+   "max": 100
+  },
+  {
+   "label": "National parks",
+   "category": "nature",
+   "wiki": "National parks of {country}"
+  },
+  {
+   "label": "Wildlife sanctuaries",
+   "category": "wildlife",
+   "wiki": "Wildlife sanctuaries of {country}"
+  },
+  {
+   "label": "Zoos",
+   "category": "wildlife",
+   "wiki": "Zoos in {country}"
+  },
+  {
+   "label": "Forests",
+   "category": "nature",
+   "wiki": "Forests of {country}"
+  },
+  {
+   "label": "Parks",
+   "category": "nature",
+   "wiki": "Parks in {country}"
+  },
+  {
+   "label": "Islands",
+   "category": "nature",
+   "wiki": "Islands of {country}"
+  },
+  {
+   "label": "Beaches",
+   "category": "beach",
+   "wiki": "Beaches of {country}"
+  },
+  {
+   "label": "Waterfalls",
+   "category": "waterfall",
+   "wiki": "Waterfalls of {country}"
+  },
+  {
+   "label": "Lakes",
+   "category": "river",
+   "wiki": "Lakes of {country}"
+  },
+  {
+   "label": "Hills",
+   "category": "hills",
+   "wiki": "Hills of {country}"
+  },
+  {
+   "label": "Amusement parks",
+   "category": "adventure",
+   "wiki": "Amusement parks in {country}"
+  },
+  {
+   "label": "Other attractions",
+   "category": "attraction",
+   "wiki": "Tourist attractions in {country}",
+   "max": 100
+  }
+ ],
+ "not_a_sight": [
+  "constituency",
+  "universit",
+  "college",
+  "school",
+  "hospital",
+  "bank",
+  "court",
+  "company",
+  "agency",
+  "political",
+  "newspaper",
+  "ministry",
+  "thana",
+  "upazila",
+  "district of",
+  "division of",
+  "city in",
+  "capital",
+  "village",
+  "film",
+  "television",
+  "authority",
+  "institute",
+  "politician",
+  "cricketer",
+  "footballer",
+  "poet",
+  "writer",
+  "singer",
+  "actor",
+  "actress",
+  "union council",
+  "massacre",
+  "riot",
+  "protest",
+  "election",
+  "battle",
+  "collapse",
+  "disaster",
+  "accident",
+  "incident",
+  "bombing",
+  "attack",
+  "crash",
+  "genocide",
+  "coup",
+  "famine",
+  "cyclone",
+  "flood",
+  "earthquake",
+  "murder",
+  "assassination",
+  "killing",
+  "hijack",
+  "species",
+  "genus",
+  "family of",
+  "river in"
+ ]
+}

@@ -1,0 +1,322 @@
+[
+ {
+  "slug": "bagerhat",
+  "name": "Bagerhat",
+  "division": "khulna"
+ },
+ {
+  "slug": "bandarban",
+  "name": "Bandarban",
+  "division": "chattogram"
+ },
+ {
+  "slug": "barguna",
+  "name": "Barguna",
+  "division": "barishal"
+ },
+ {
+  "slug": "barishal",
+  "name": "Barishal",
+  "division": "barishal"
+ },
+ {
+  "slug": "bhola",
+  "name": "Bhola",
+  "division": "barishal"
+ },
+ {
+  "slug": "bogura",
+  "name": "Bogura",
+  "division": "rajshahi"
+ },
+ {
+  "slug": "brahmanbaria",
+  "name": "Brahmanbaria",
+  "division": "chattogram"
+ },
+ {
+  "slug": "chandpur",
+  "name": "Chandpur",
+  "division": "chattogram"
+ },
+ {
+  "slug": "chapai-nawabganj",
+  "name": "Chapai Nawabganj",
+  "division": "rajshahi"
+ },
+ {
+  "slug": "chattogram",
+  "name": "Chattogram",
+  "division": "chattogram"
+ },
+ {
+  "slug": "chuadanga",
+  "name": "Chuadanga",
+  "division": "khulna"
+ },
+ {
+  "slug": "coxs-bazar",
+  "name": "Cox's Bazar",
+  "division": "chattogram"
+ },
+ {
+  "slug": "cumilla",
+  "name": "Cumilla",
+  "division": "chattogram"
+ },
+ {
+  "slug": "dhaka",
+  "name": "Dhaka",
+  "division": "dhaka"
+ },
+ {
+  "slug": "dinajpur",
+  "name": "Dinajpur",
+  "division": "rangpur"
+ },
+ {
+  "slug": "faridpur",
+  "name": "Faridpur",
+  "division": "dhaka"
+ },
+ {
+  "slug": "feni",
+  "name": "Feni",
+  "division": "chattogram"
+ },
+ {
+  "slug": "gaibandha",
+  "name": "Gaibandha",
+  "division": "rangpur"
+ },
+ {
+  "slug": "gazipur",
+  "name": "Gazipur",
+  "division": "dhaka"
+ },
+ {
+  "slug": "gopalganj",
+  "name": "Gopalganj",
+  "division": "dhaka"
+ },
+ {
+  "slug": "habiganj",
+  "name": "Habiganj",
+  "division": "sylhet"
+ },
+ {
+  "slug": "jamalpur",
+  "name": "Jamalpur",
+  "division": "mymensingh"
+ },
+ {
+  "slug": "jashore",
+  "name": "Jashore",
+  "division": "khulna"
+ },
+ {
+  "slug": "jhalakathi",
+  "name": "Jhalakathi",
+  "division": "barishal"
+ },
+ {
+  "slug": "jhenaidah",
+  "name": "Jhenaidah",
+  "division": "khulna"
+ },
+ {
+  "slug": "joypurhat",
+  "name": "Joypurhat",
+  "division": "rajshahi"
+ },
+ {
+  "slug": "khagrachhari",
+  "name": "Khagrachhari",
+  "division": "chattogram"
+ },
+ {
+  "slug": "khulna",
+  "name": "Khulna",
+  "division": "khulna"
+ },
+ {
+  "slug": "kishoreganj",
+  "name": "Kishoreganj",
+  "division": "dhaka"
+ },
+ {
+  "slug": "kurigram",
+  "name": "Kurigram",
+  "division": "rangpur"
+ },
+ {
+  "slug": "kushtia",
+  "name": "Kushtia",
+  "division": "khulna"
+ },
+ {
+  "slug": "lakshmipur",
+  "name": "Lakshmipur",
+  "division": "chattogram"
+ },
+ {
+  "slug": "lalmonirhat",
+  "name": "Lalmonirhat",
+  "division": "rangpur"
+ },
+ {
+  "slug": "madaripur",
+  "name": "Madaripur",
+  "division": "dhaka"
+ },
+ {
+  "slug": "magura",
+  "name": "Magura",
+  "division": "khulna"
+ },
+ {
+  "slug": "manikganj",
+  "name": "Manikganj",
+  "division": "dhaka"
+ },
+ {
+  "slug": "meherpur",
+  "name": "Meherpur",
+  "division": "khulna"
+ },
+ {
+  "slug": "moulvibazar",
+  "name": "Moulvibazar",
+  "division": "sylhet"
+ },
+ {
+  "slug": "munshiganj",
+  "name": "Munshiganj",
+  "division": "dhaka"
+ },
+ {
+  "slug": "mymensingh",
+  "name": "Mymensingh",
+  "division": "mymensingh"
+ },
+ {
+  "slug": "naogaon",
+  "name": "Naogaon",
+  "division": "rajshahi"
+ },
+ {
+  "slug": "narail",
+  "name": "Narail",
+  "division": "khulna"
+ },
+ {
+  "slug": "narayanganj",
+  "name": "Narayanganj",
+  "division": "dhaka"
+ },
+ {
+  "slug": "narsingdi",
+  "name": "Narsingdi",
+  "division": "dhaka"
+ },
+ {
+  "slug": "natore",
+  "name": "Natore",
+  "division": "rajshahi"
+ },
+ {
+  "slug": "netrokona",
+  "name": "Netrokona",
+  "division": "mymensingh"
+ },
+ {
+  "slug": "nilphamari",
+  "name": "Nilphamari",
+  "division": "rangpur"
+ },
+ {
+  "slug": "noakhali",
+  "name": "Noakhali",
+  "division": "chattogram"
+ },
+ {
+  "slug": "pabna",
+  "name": "Pabna",
+  "division": "rajshahi"
+ },
+ {
+  "slug": "panchagarh",
+  "name": "Panchagarh",
+  "division": "rangpur"
+ },
+ {
+  "slug": "patuakhali",
+  "name": "Patuakhali",
+  "division": "barishal"
+ },
+ {
+  "slug": "pirojpur",
+  "name": "Pirojpur",
+  "division": "barishal"
+ },
+ {
+  "slug": "rajbari",
+  "name": "Rajbari",
+  "division": "dhaka"
+ },
+ {
+  "slug": "rajshahi",
+  "name": "Rajshahi",
+  "division": "rajshahi"
+ },
+ {
+  "slug": "rangamati",
+  "name": "Rangamati",
+  "division": "chattogram"
+ },
+ {
+  "slug": "rangpur",
+  "name": "Rangpur",
+  "division": "rangpur"
+ },
+ {
+  "slug": "satkhira",
+  "name": "Satkhira",
+  "division": "khulna"
+ },
+ {
+  "slug": "shariatpur",
+  "name": "Shariatpur",
+  "division": "dhaka"
+ },
+ {
+  "slug": "sherpur",
+  "name": "Sherpur",
+  "division": "mymensingh"
+ },
+ {
+  "slug": "sirajganj",
+  "name": "Sirajganj",
+  "division": "rajshahi"
+ },
+ {
+  "slug": "sunamganj",
+  "name": "Sunamganj",
+  "division": "sylhet"
+ },
+ {
+  "slug": "sylhet",
+  "name": "Sylhet",
+  "division": "sylhet"
+ },
+ {
+  "slug": "tangail",
+  "name": "Tangail",
+  "division": "dhaka"
+ },
+ {
+  "slug": "thakurgaon",
+  "name": "Thakurgaon",
+  "division": "rangpur"
+ }
+]

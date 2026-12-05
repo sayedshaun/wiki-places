@@ -1,0 +1,4 @@
+# built snapshots: published as GitHub Releases, never committed
+out/
+__pycache__/
+.ruff_cache/

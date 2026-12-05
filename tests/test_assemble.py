@@ -1,0 +1,239 @@
+"""Tests of the snapshot's pure parts (no network):  python3 -I -m unittest discover -s tests"""
+
+import pathlib
+import sys
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "scripts"))
+
+import assemble
+from geo import Territory
+
+# a square of land, 1 degree a side, at 90..91 E, 23..24 N
+LAND = Territory(
+    [[[(90.0, 23.0), (91.0, 23.0), (91.0, 24.0), (90.0, 24.0), (90.0, 23.0)]]]
+)
+TYPES = [
+    {"label": "Hill stations", "category": "hills"},
+    {"label": "Other attractions", "category": "attraction"},
+]
+
+
+def area_of(lon, lat):
+    """two areas: west and east of 90.5 E"""
+    return ("east", "b") if lon > 90.5 else ("west", "a")
+
+
+def page(
+    pageid,
+    title,
+    wiki="en",
+    lat=23.5,
+    lon=90.5,
+    qid=None,
+    desc="Tourist spot",
+    t=0,
+    code=None,
+    image=None,
+    read=None,
+):
+    return {
+        "wiki": wiki,
+        "pageid": pageid,
+        "title": title,
+        "description": desc,
+        "lat": lat,
+        "lon": lon,
+        "coord_country": code,
+        "qid": qid,
+        "image": image,
+        "popularity": read,
+        "type": t,
+    }
+
+
+def select(records, wd=None, fixes=None):
+    return assemble.select(
+        records, "BD", ["festival", "city in"], LAND, wd or {}, fixes or {}
+    )
+
+
+class TerritoryTest(unittest.TestCase):
+    def test_inside_near_and_far(self):
+        self.assertTrue(LAND.contains(90.5, 23.5))
+        self.assertFalse(LAND.contains(91.05, 23.5))
+        self.assertTrue(LAND.within(91.05, 23.5, 10.0))  # about 5 km off the edge
+        self.assertFalse(LAND.within(92.0, 23.5, 10.0))
+
+
+class SelectTest(unittest.TestCase):
+    def test_keeps_the_first_type_and_drops_what_is_not_a_sight(self):
+        kept = select(
+            [
+                page(1, "Sajek Valley", t=0),
+                page(1, "Sajek Valley", t=1),
+                page(2, "Diwali", desc="Hindu festival"),
+                page(3, "List of hills"),
+            ]
+        )
+        self.assertEqual([(r["name"], r["type"]) for r in kept], [("Sajek Valley", 0)])
+
+    def test_whole_words_match_only_whole_words(self):
+        records = [
+            page(1, "Nilgiri", desc="Hill resort in Bandarban"),
+            page(2, "Some band", desc="Rock band"),
+            page(3, "Khatunganj", desc="Neighbourhood in Chittagong"),
+        ]
+        kept = assemble.select(
+            records, "BD", [], LAND, {}, {}, ["band", "neighbourhood"]
+        )
+        self.assertEqual([r["name"] for r in kept], ["Nilgiri"])
+
+    def test_country_tag_and_land(self):
+        kept = select(
+            [
+                page(1, "Ours far off", lon=95.0, code="BD"),
+                page(2, "Neighbour's", lon=92.0, code="IN"),
+                page(3, "No tag, off the land", lon=92.0),
+            ]
+        )
+        self.assertEqual([r["name"] for r in kept], ["Ours far off"])
+
+    def test_coordinates_from_wikidata_when_wikipedia_has_none(self):
+        kept = select(
+            [page(1, "Ratargul Swamp Forest", lat=None, lon=None, qid="Q1")],
+            wd={"Q1": {"coord": (23.4, 90.6)}},
+        )
+        self.assertEqual(
+            (kept[0]["lat"], kept[0]["lon"], kept[0]["coord_source"]),
+            (23.4, 90.6, "wikidata"),
+        )
+
+    def test_local_page_needs_an_english_name_and_is_not_a_second_copy(self):
+        records = [
+            page(1, "Sajek Valley", qid="Q1"),
+            page(7, "সাজেক", wiki="bn", qid="Q1", desc="পর্যটন"),
+            page(8, "চিম্বুক পাহাড়", wiki="bn", qid="Q2", desc="পাহাড়"),
+            page(9, "নীলগিরি", wiki="bn", qid="Q3"),
+        ]
+        wd = {
+            "Q1": {"label": "Sajek Valley"},
+            "Q2": {"label": "Chimbuk hill", "description": "hill in Bandarban"},
+            "Q3": {},
+        }
+        kept = select(records, wd)
+        self.assertEqual(
+            [(r["id"], r["name"], r["desc_en"]) for r in kept],
+            [
+                ("wp-1", "Sajek Valley", "Tourist spot"),
+                ("bnwp-8", "Chimbuk hill", "hill in Bandarban"),
+            ],
+        )
+
+    def test_fixes(self):
+        records = [
+            page(1, "Hidden"),
+            page(2, "Badly named", qid="Q2"),
+            page(3, "Nowhere", lat=None, lon=None),
+        ]
+        kept = select(
+            records,
+            fixes={
+                "hide": ["wp-1"],
+                "rename": {"Q2": "Well named"},
+                "coordinates": {"wp-3": [90.1, 23.1]},
+            },
+        )
+        self.assertEqual(
+            [(r["name"], r["lat"]) for r in kept],
+            [("Well named", 23.5), ("Nowhere", 23.1)],
+        )
+
+
+class BuildTest(unittest.TestCase):
+    def test_place_shape_text_credit_and_photo(self):
+        kept = select(
+            [
+                page(1, "Sajek Valley", lon=90.9, image="Sajek_view.jpg", read=5.0),
+                page(8, "চিম্বুক পাহাড়", wiki="bn", qid="Q2"),
+            ],
+            wd={"Q2": {"label": "Chimbuk hill"}},
+        )
+        images = {
+            ("en", "Sajek_view.jpg"): {
+                "thumb": "https://upload.wikimedia.org/x/960px-Sajek_view.jpg",
+                "thumb_width": 960,
+                "page": "https://commons.wikimedia.org/wiki/File:Sajek_view.jpg",
+                "artist": '<a href="/u">Some &amp; One</a>',
+                "license": "CC BY-SA 4.0",
+                "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+            }
+        }
+        places, photos = assemble.build(
+            kept, TYPES, area_of, {("en", 1): "Sajek Valley is a valley."}, images
+        )
+        sajek, chimbuk = places
+        self.assertEqual(
+            (
+                sajek["id"],
+                sajek["district"],
+                sajek["category"],
+                sajek["summary"],
+                sajek["summary_lang"],
+            ),
+            ("wp-1", "east", "hills", "Sajek Valley is a valley.", "en"),
+        )
+        self.assertEqual(sajek["text_source"]["license"], "CC BY-SA 4.0")
+        self.assertEqual(
+            sorted(sajek),
+            sorted(
+                [
+                    "id",
+                    "slug",
+                    "name",
+                    "district",
+                    "division",
+                    "latitude",
+                    "longitude",
+                    "coordinate_source",
+                    "category",
+                    "categories",
+                    "description",
+                    "popularity",
+                    "tags",
+                    "sources",
+                    "wikipedia",
+                    "summary",
+                    "summary_lang",
+                    "text_source",
+                ]
+            ),
+        )
+        self.assertEqual(
+            sajek["text_source"]["url"], "https://en.wikipedia.org/?curid=1"
+        )
+        self.assertEqual(
+            (
+                chimbuk["wikipedia"],
+                chimbuk["popularity"],
+                chimbuk["description"],
+                chimbuk["summary"],
+            ),
+            ("bn:চিম্বুক পাহাড়", 2, "Hill station", ""),
+        )
+        self.assertEqual(photos["wp-1"]["author"], "Some & One")
+        self.assertEqual(
+            photos["wp-1"]["url"], "https://upload.wikimedia.org/x/500px-Sajek_view.jpg"
+        )
+        self.assertNotIn("bnwp-8", photos)
+
+    def test_popularity_is_ranked_across_the_country(self):
+        kept = select([page(i, f"Place {i}", read=float(i)) for i in range(1, 41)])
+        tiers = assemble.popularity_tiers(kept)
+        self.assertEqual(tiers["wp-40"], 5)
+        self.assertEqual(sum(1 for t in tiers.values() if t == 5), 1)
+        self.assertEqual(tiers["wp-1"], 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
