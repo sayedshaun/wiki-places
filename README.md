@@ -23,7 +23,7 @@ The latest release always holds every country: one whose build failed this month
 last (a sign that something broke), keeps the previous month's files, and the release notes say so.
 
 Download them for your own use or your build. An app with many users should not send every phone to GitHub: put a small cache in front
-(a Cloudflare Worker that fetches `releases/latest/download/<file>` and caches it does it for free) or copy the files to your own server. Licence: **CC BY-SA 4.0**, see [DATA_LICENSE.md](DATA_LICENSE.md).
+(any caching proxy or CDN that fetches `releases/latest/download/<file>`) or copy the files to your own server. Licence: **CC BY-SA 4.0**, see [DATA_LICENSE.md](DATA_LICENSE.md).
 
 ### `<cc>-places.json`: a list of places
 
