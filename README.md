@@ -250,6 +250,8 @@ countries/<cc>.json             one country's own settings over the two above
 fixes/<cc>.json                 corrections: hide, rename, move, each with a note
 areas/<cc>/                     a country's own district outlines when geoBoundaries' are not the ones wanted (Bangladesh)
 tests/                          unit tests, no network
+Makefile                        shortcuts: make test, lint, format, check, build
+.pre-commit-config.yaml         checks on every commit: ruff (88 columns, ruff.toml), file checks, unit tests
 ```
 
 </details>
@@ -257,14 +259,19 @@ tests/                          unit tests, no network
 <details>
 <summary><b>🛠️ Run it yourself</b></summary>
 
-Python 3.11 or newer, standard library only.
+Python 3.11 or newer, standard library only. `make` lists the shortcuts.
 
 ```bash
-export WIKI_PLACES_CONTACT=you@example.com    # Wikimedia asks every bot for a contact (sent in the User-Agent)
-python3 -I -m unittest discover -s tests
-python3 -I scripts/build_places.py bd --expect "Sajek Valley,Chimbuk hill"
-python3 -I scripts/build_places.py all --skip-days 20   # every country: a day or more; run again to carry on
+export WIKI_PLACES_CONTACT=you@example.com   # Wikimedia asks every bot for a contact
+make setup                                   # once: turn on the pre-commit hooks
+make test                                    # unit tests, no network
+make lint                                    # ruff, 88 columns (make format fixes)
+make build CC="bd np"                        # one or more countries into out/
+make build-all                               # every country: a day or more; run again to carry on
 ```
+
+Every commit runs ruff (lint and format), basic file checks and the unit tests through
+[pre-commit](https://pre-commit.com); `make check` runs them all on every file.
 
 </details>
 

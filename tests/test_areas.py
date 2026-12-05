@@ -1,4 +1,7 @@
-"""Tests of how a country's areas are read (no network: geoBoundaries' files are written into the cache first)."""
+"""
+Tests of how a country's areas are read (no network: geoBoundaries' files are written
+into the cache first).
+"""
 
 import json
 import pathlib

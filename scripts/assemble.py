@@ -1,8 +1,9 @@
 """
-Turns what was fetched from Wikipedia and Wikidata into the snapshot's files. Pure: no network, so the tests can run it.
+Turns what was fetched from Wikipedia and Wikidata into the snapshot's files. Pure: no
+network, so the tests can run it.
 
-Each place carries its lead text (`summary`) and where it came from (`text_source`): whoever shows the text must show that credit with
-its CC BY-SA licence.
+Each place carries its lead text (`summary`) and where it came from (`text_source`):
+whoever shows the text must show that credit with its CC BY-SA licence.
 """
 
 import html
@@ -20,14 +21,20 @@ NEAR_KM = 10.0
 
 
 def place_id(r: dict) -> str:
-    """English pages are "wp-<page id>", stable while the page lives; other languages get their own prefix ("bnwp-<page id>")."""
+    """
+    English pages are "wp-<page id>", stable while the page lives; other languages get
+    their own prefix ("bnwp-<page id>").
+    """
     return f"wp-{r['pageid']}" if r["wiki"] == "en" else f"{r['wiki']}wp-{r['pageid']}"
 
 
 def belongs(
     code: str | None, lon: float, lat: float, country: str, territory: Territory | None
 ) -> bool:
-    """Wikipedia's own country tag is trusted when it is this country's; a neighbour's tag needs the point on the land."""
+    """
+    Wikipedia's own country tag is trusted when it is this country's; a neighbour's tag
+    needs the point on the land.
+    """
     if territory is None:
         return True
     if code and code.lower() == country.lower():
@@ -47,10 +54,12 @@ def select(
     whole_words: list[str] = (),
 ) -> list[dict]:
     """
-    The pages that become places, in the order given (English pages first, then the local language's, each in the order of the types).
-    A page found under several types keeps the first; a local page whose Wikidata item has an English page, or no English name, is left out
-    (the names are English). Coordinates come from Wikipedia, else Wikidata, else the fixes file.
-    A description is no sight when it holds one of `not_a_sight` anywhere ("universit") or one of `whole_words` as a word.
+    The pages that become places, in the order given (English pages first, then the
+    local language's, each in the order of the types). A page found under several types
+    keeps the first; a local page whose Wikidata item has an English page, or no English
+    name, is left out (the names are English). Coordinates come from Wikipedia, else
+    Wikidata, else the fixes file. A description is no sight when it holds one of
+    `not_a_sight` anywhere ("universit") or one of `whole_words` as a word.
     """
     words = [w.lower() for w in not_a_sight if w.strip()]
     whole = (
@@ -76,7 +85,8 @@ def select(
         info = wd.get(q, {}) if q else {}
         english = r["wiki"] == "en"
         name = r["title"] if english else info.get("label")
-        # a local page's own description is in its own language: only an English one is shown
+        # a local page's own description is in its own language: only an English one is
+        # shown
         desc = r.get("description") if english else info.get("description")
         if not name or name.startswith(("List of", "Category:")):
             continue
@@ -115,14 +125,17 @@ def select(
 
 
 def reach(r: dict) -> tuple[int, float]:
-    """How widely known a place is: the number of Wikipedias with a page on it (Wikidata), then how much its English page is read."""
+    """
+    How widely known a place is: the number of Wikipedias with a page on it (Wikidata),
+    then how much its English page is read.
+    """
     return (r.get("sites") or 0, r.get("popularity") or 0.0)
 
 
 def popularity_tiers(kept: list[dict]) -> dict[str, int]:
     """
-    Popularity 2 to 5 from each place's reach, ranked across the whole country (every language alike): the top 2.5% get 5,
-    the next 7.5% 4, the next 25% 3, the rest 2.
+    Popularity 2 to 5 from each place's reach, ranked across the whole country (every
+    language alike): the top 2.5% get 5, the next 7.5% 4, the next 25% 3, the rest 2.
     """
     ranked = sorted(kept, key=reach, reverse=True)
     n = len(ranked)
@@ -133,7 +146,10 @@ def popularity_tiers(kept: list[dict]) -> dict[str, int]:
 
 
 def cap(kept: list[dict], types: list[dict]) -> list[dict]:
-    """At most a type's `max` places of that type, the best known ones, in their order (Lakes of Belarus has hundreds of pages)."""
+    """
+    At most a type's `max` places of that type, the best known ones, in their order
+    (Lakes of Belarus has hundreds of pages).
+    """
     drop: set[str] = set()
     for i, t in enumerate(types):
         if not t.get("max"):
@@ -162,8 +178,9 @@ def build(
     images: dict,
 ) -> tuple[list[dict], dict]:
     """
-    The places file and the photo file. `area_of(lon, lat)` gives a point's (district, division) slugs; `summaries` and `images` are
-    keyed by (language, page id) and (language, file name).
+    The places file and the photo file. `area_of(lon, lat)` gives a point's (district,
+    division) slugs; `summaries` and `images` are keyed by (language, page id) and
+    (language, file name).
     """
     tiers = popularity_tiers(kept)
     places: list[dict] = []
@@ -219,7 +236,8 @@ def build(
         img = images.get((r["wiki"], r["image"])) if r.get("image") else None
         if img and img.get("thumb"):
             large = img["thumb"]
-            # Wikimedia makes a 500 px copy only of a photo wider than that; a small original is its own thumbnail
+            # Wikimedia makes a 500 px copy only of a photo wider than that; a small
+            # original is its own thumbnail
             small = (
                 large.replace("/960px-", "/500px-")
                 if img.get("thumb_width", 0) >= 960

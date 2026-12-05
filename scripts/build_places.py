@@ -1,22 +1,31 @@
 #!/usr/bin/env python3
 """
-Builds the places snapshot of one country, several, or every country in config/countries.json, from Wikipedia (English and the country's own
-languages) and Wikidata, into out/<cc>/:
+Builds the places snapshot of one country, several, or every country in
+config/countries.json, from Wikipedia (English and the country's own languages) and
+Wikidata, into out/<cc>/:
 
-  places-<hash>.json        the places (with each page's lead text and its CC BY-SA source)
-  place_images-<hash>.json  each place's lead photo: links to Wikimedia's image servers, with author and licence (no photo is copied)
-  version.json              which files are current, when they were built and how many places they hold
+  places-<hash>.json        the places, with each page's lead text and its CC BY-SA
+                            source
+  place_images-<hash>.json  each place's lead photo: links to Wikimedia's image
+                            servers, with author and licence (no photo is copied)
+  version.json              which files are current, when they were built and how
+                            many places they hold
 
-The file names carry a hash of their content, so a reader (and any cache) can keep a file for good and only version.json changes.
-Nothing is uploaded here: the monthly GitHub workflow publishes the result.
+The file names carry a hash of their content, so a reader (and any cache) can keep a
+file for good and only version.json changes. Nothing is uploaded here: the monthly
+GitHub workflow publishes the result.
 
   python3 -I scripts/build_places.py bd
   python3 -I scripts/build_places.py bd np in
-  python3 -I scripts/build_places.py all --skip-days 20     # every country; one built in the last 20 days is skipped
-  python3 -I scripts/build_places.py bd --only "Hill stations" --expect "Sajek Valley,Chimbuk hill"   # a quick check
+  # every country; one built in the last 20 days is skipped
+  python3 -I scripts/build_places.py all --skip-days 20
+  # a quick check
+  python3 -I scripts/build_places.py bd --only "Hill stations" \
+      --expect "Sajek Valley,Chimbuk hill"
 
-A country's settings: countries/default.json, under countries/generated.json (make_countries.py), under countries/<cc>.json.
-Its areas: the folder its own file names under "areas" (areas/bd), else geoBoundaries (kept in out/_areas/).
+A country's settings: countries/default.json, under countries/generated.json
+(make_countries.py), under countries/<cc>.json. Its areas: the folder its own file names
+under "areas" (areas/bd), else geoBoundaries (kept in out/_areas/).
 """
 
 import argparse
@@ -42,7 +51,10 @@ FORMAT = 1
 
 
 def settings(code: str) -> dict:
-    """default.json, then the generated line, then the country's own file; plus config/countries.json (its Wikipedia name, whether it has areas)."""
+    """
+    default.json, then the generated line, then the country's own file; plus
+    config/countries.json (its Wikipedia name, whether it has areas).
+    """
     known = {c["code"]: c for c in json.loads(COUNTRIES.read_text())}
     if code not in known:
         raise SystemExit(f"{code}: not in config/countries.json")
@@ -63,7 +75,10 @@ def settings(code: str) -> dict:
 
 
 def load_types(cfg: dict, data: pathlib.Path | None) -> tuple[list[dict], list[str]]:
-    """The place types (config/place_types.json, or the country's areas folder's own), plus the snapshot's extra categories, each placed before the one it names."""
+    """
+    The place types (config/place_types.json, or the country's areas folder's own), plus
+    the snapshot's extra categories, each placed before the one it names.
+    """
     own = data / "place_types.json" if data else None
     pt = json.loads((own if own and own.exists() else PLACE_TYPES).read_text())
     types = [dict(t) for t in pt["wikipedia"]]
@@ -77,7 +92,10 @@ def load_types(cfg: dict, data: pathlib.Path | None) -> tuple[list[dict], list[s
 
 
 def build_country(code: str, args, w: wiki.Wiki) -> dict | None:
-    """Builds one country into out/<cc>/ and returns its version.json, or None when it has no places."""
+    """
+    Builds one country into out/<cc>/ and returns its version.json, or None when it has
+    no places.
+    """
     cfg = settings(code)
     cc = code.lower()
     fixes_file = HERE / "fixes" / f"{cc}.json"
@@ -108,10 +126,12 @@ def build_country(code: str, args, w: wiki.Wiki) -> dict | None:
     for lang in langs[1:]:
         cats[lang] = wiki.local_categories(w, lang, en_cats)
         print(
-            f"{code} {lang}: {len(cats[lang])} of {len(en_cats)} categories have a page there"
+            f"{code} {lang}: {len(cats[lang])} of {len(en_cats)} categories have a "
+            "page there"
         )
 
-    # every page of every type, English first, then each local language: the order decides which type and which language a place keeps
+    # every page of every type, English first, then each local language: the order
+    # decides which type and which language a place keeps
     records: list[dict] = []
     for lang in langs:
         found: list[tuple[int, int]] = []
@@ -124,14 +144,16 @@ def build_country(code: str, args, w: wiki.Wiki) -> dict | None:
             )
             if pages:
                 print(
-                    f"{code} {lang}  {types[i]['label']:<22} {len(pages):>5} pages  ({cat})"
+                    f"{code} {lang}  {types[i]['label']:<22} {len(pages):>5} pages "
+                    f" ({cat})"
                 )
             found += [(i, pid) for pid, _ in pages]
         details = wiki.page_details(w, lang, sorted({pid for _, pid in found}))
         records += [{**details[pid], "type": i} for i, pid in found if pid in details]
 
-    # Wikidata gives coordinates Wikipedia lacks, the English name of a page that exists only in another language, and how many
-    # Wikipedias have a page on each place (to rank them)
+    # Wikidata gives coordinates Wikipedia lacks, the English name of a page that exists
+    # only in another language, and how many Wikipedias have a page on each place (to
+    # rank them)
     wd = wiki.wikidata(w, [r["qid"] for r in records if r.get("qid")])
     kept = assemble.cap(
         assemble.select(
@@ -140,7 +162,8 @@ def build_country(code: str, args, w: wiki.Wiki) -> dict | None:
         types,
     )
     print(
-        f"{code} kept {len(kept)} places from {len({(r['wiki'], r['pageid']) for r in records})} pages"
+        f"{code} kept {len(kept)} places from "
+        f"{len({(r['wiki'], r['pageid']) for r in records})} pages"
     )
     if not kept:
         return None
@@ -190,9 +213,7 @@ def build_country(code: str, args, w: wiki.Wiki) -> dict | None:
     version = {
         "format": FORMAT,
         "country": code,
-        "built": datetime.datetime.now(datetime.timezone.utc).strftime(
-            "%Y-%m-%dT%H:%M:%SZ"
-        ),
+        "built": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "partial": bool(args.only or args.no_local),
         "places": len(places),
         "photos": len(photos),
@@ -203,21 +224,32 @@ def build_country(code: str, args, w: wiki.Wiki) -> dict | None:
         "credits": {
             "text": "Wikipedia, CC BY-SA 4.0: each place's text_source names its page",
             "facts": "Wikidata, CC0",
-            "areas": "geoBoundaries (www.geoboundaries.org), CC BY 4.0 and each dataset's own open licence",
-            "photos": "Wikimedia Commons, each photo under its own licence (place_images: author, license)",
+            "areas": (
+                "geoBoundaries (www.geoboundaries.org), CC BY 4.0 and each dataset's "
+                "own open licence"
+            ),
+            "photos": (
+                "Wikimedia Commons, each photo under its own licence (place_images: "
+                "author, license)"
+            ),
         },
     }
     (out / "version.json").write_text(
         json.dumps(version, ensure_ascii=False, indent=1) + "\n"
     )
     print(
-        f"{code} wrote {out}: {len(places)} places, {len(photos)} photos; by language {version['by_language']}, coordinates from {version['coordinates_from']}"
+        f"{code} wrote {out}: {len(places)} places, {len(photos)} photos; by "
+        f"language {version['by_language']}, coordinates from "
+        f"{version['coordinates_from']}"
     )
     names = {p["name"].lower(): p for p in places}
     for want in filter(None, (s.strip() for s in args.expect.split(","))):
         p = names.get(want.lower())
         where = (
-            f"  ({p['id']}, {p['category']}, {p['district']}, photo: {'yes' if p['id'] in photos else 'no'})"
+            (
+                f"  ({p['id']}, {p['category']}, {p['district']}, photo: "
+                f"{'yes' if p['id'] in photos else 'no'})"
+            )
             if p
             else ""
         )
@@ -232,7 +264,10 @@ def main() -> int:
     ap.add_argument(
         "countries",
         nargs="+",
-        help="two-letter codes (bd np), or 'all' for every country in config/countries.json",
+        help=(
+            "two-letter codes (bd np), or 'all' for every country in "
+            "config/countries.json"
+        ),
     )
     ap.add_argument(
         "--out",
@@ -241,7 +276,10 @@ def main() -> int:
     )
     ap.add_argument(
         "--only",
-        help="read only the types whose label contains this (a quick check; never uploaded)",
+        help=(
+            "read only the types whose label contains this (a quick check; never "
+            "uploaded)"
+        ),
     )
     ap.add_argument(
         "--no-local",
@@ -257,7 +295,9 @@ def main() -> int:
     ap.add_argument(
         "--expect",
         default="",
-        help="names that must be in the result, comma separated: listed found or missing",
+        help=(
+            "names that must be in the result, comma separated: listed found or missing"
+        ),
     )
     args = ap.parse_args()
     wiki.user_agent()  # stops here, before any work, when no contact is set
@@ -269,13 +309,13 @@ def main() -> int:
         codes = [c.upper() for c in args.countries]
     w = wiki.Wiki()
     done, empty, failed, skipped = [], [], [], []
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     for code in codes:
         prev = pathlib.Path(args.out) / code.lower() / "version.json"
         if args.skip_days and prev.exists():
             built = datetime.datetime.strptime(
                 json.loads(prev.read_text())["built"], "%Y-%m-%dT%H:%M:%SZ"
-            ).replace(tzinfo=datetime.timezone.utc)
+            ).replace(tzinfo=datetime.UTC)
             if (now - built).total_seconds() < args.skip_days * 86400:
                 skipped.append(code)
                 continue
@@ -284,11 +324,13 @@ def main() -> int:
         except KeyboardInterrupt:
             raise
         except Exception:  # noqa: BLE001 (one country must never stop the rest)
-            # one country's failure (geoBoundaries down, an odd page) never stops the others; it is listed at the end
+            # one country's failure (geoBoundaries down, an odd page) never stops the
+            # others; it is listed at the end
             traceback.print_exc()
             failed.append(code)
     print(
-        f"\nbuilt {len(done)}, no places {len(empty)}, failed {len(failed)}, skipped {len(skipped)}; {w.calls} Wikimedia requests"
+        f"\nbuilt {len(done)}, no places {len(empty)}, failed {len(failed)}, "
+        f"skipped {len(skipped)}; {w.calls} Wikimedia requests"
     )
     if empty:
         print("  no places: " + " ".join(empty))

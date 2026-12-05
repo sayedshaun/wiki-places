@@ -1,4 +1,7 @@
-"""The country's land and its districts, for deciding which pages are places in the country and which area each lies in."""
+"""
+The country's land and its districts, for deciding which pages are places in the country
+and which area each lies in.
+"""
 
 import itertools
 import math
@@ -16,7 +19,10 @@ def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 
 
 class Territory:
-    """The land the country's district outlines cover (GeoJSON Polygon or MultiPolygon features)."""
+    """
+    The land the country's district outlines cover (GeoJSON Polygon or MultiPolygon
+    features).
+    """
 
     def __init__(self, polygons: list[list[list[tuple[float, float]]]]):
         self.polygons = polygons
@@ -51,7 +57,10 @@ class Territory:
         return False
 
     def within(self, lon: float, lat: float, km: float) -> bool:
-        """On the land, or no further than `km` from an outline (the outlines are simplified, so a coast is a few km off)."""
+        """
+        On the land, or no further than `km` from an outline (the outlines are
+        simplified, so a coast is a few km off).
+        """
         if self.contains(lon, lat):
             return True
         kx = KM_PER_DEGREE * max(math.cos(math.radians(lat)), 0.01)

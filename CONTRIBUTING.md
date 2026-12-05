@@ -12,8 +12,9 @@ Most help needed is about the data of one country. No code is needed for it.
 Check a change with a quick build of that country before you open the pull request:
 
 ```
+make setup                                   # once: the pre-commit hooks (ruff, tests)
 WIKI_PLACES_CONTACT=you@example.com python3 -I scripts/build_places.py np --expect "Pashupatinath Temple"
-python3 -I -m unittest discover -s tests
+make check                                   # ruff, file checks and unit tests
 ```
 
 Builds read Wikipedia slowly on purpose. Please do not run several at once from one machine.

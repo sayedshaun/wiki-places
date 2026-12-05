@@ -1,7 +1,9 @@
 """
-A country's districts and divisions, for placing each place in its area: the country's own outlines when this repo has them
-(areas/<cc>/), else geoBoundaries (gbOpen, open licences that allow commercial use): the second and first administrative levels become
-districts and divisions, each with a slug made from its name, so a place's `district` is a stable id of its area.
+A country's districts and divisions, for placing each place in its area: the country's
+own outlines when this repo has them (areas/<cc>/), else geoBoundaries (gbOpen, open
+licences that allow commercial use): the second and first administrative levels become
+districts and divisions, each with a slug made from its name, so a place's `district` is
+a stable id of its area.
 """
 
 import itertools
@@ -19,7 +21,10 @@ GB = "https://www.geoboundaries.org/api/current/gbOpen"
 
 
 def slug(name: str) -> str:
-    """An area's slug: accents dropped, lower case, runs of anything else turned into one '-'."""
+    """
+    An area's slug: accents dropped, lower case, runs of anything else turned into one
+    '-'.
+    """
     s = "".join(
         c for c in unicodedata.normalize("NFD", name) if not unicodedata.combining(c)
     )
@@ -51,7 +56,10 @@ def _ring_area(ring) -> float:
 
 
 def centre(polys) -> tuple[float, float]:
-    """An area's centre: the centroid of its largest ring, or the middle of the widest stretch inside on that parallel."""
+    """
+    An area's centre: the centroid of its largest ring, or the middle of the widest
+    stretch inside on that parallel.
+    """
     outer = max((p[0] for p in polys), key=lambda r: abs(_ring_area(r)))
     a = _ring_area(outer)
     cx = cy = 0.0
@@ -94,7 +102,10 @@ class Areas:
         self.territory = Territory([p for d in districts for p in d.polys])
 
     def district_of(self, lon: float, lat: float) -> Area:
-        """The district the point lies in; for a point just off the outlines (a coast, an island they left out), the one with the nearest centre."""
+        """
+        The district the point lies in; for a point just off the outlines (a coast, an
+        island they left out), the one with the nearest centre.
+        """
         for d in self.districts:
             if d.land.contains(lon, lat):
                 return d
@@ -102,7 +113,10 @@ class Areas:
 
     @classmethod
     def bundled(cls, data: pathlib.Path) -> "Areas":
-        """From a folder like areas/bd/: districts.json (slug, division) and geo/districts.geojson (outlines by slug)."""
+        """
+        From a folder like areas/bd/: districts.json (slug, division) and
+        geo/districts.geojson (outlines by slug).
+        """
         meta = {d["slug"]: d for d in json.loads((data / "districts.json").read_text())}
         out = []
         for f in json.loads((data / "geo/districts.geojson").read_text())["features"]:
@@ -116,7 +130,10 @@ class Areas:
 
     @classmethod
     def geoboundaries(cls, iso3: str, cache: pathlib.Path, log=print) -> "Areas":
-        """Downloaded (and kept in `cache`) as: ADM1 + ADM2 when both exist, else ADM0 + ADM1, else the country alone."""
+        """
+        Downloaded (and kept in `cache`) as: ADM1 + ADM2 when both exist, else ADM0 +
+        ADM1, else the country alone.
+        """
         adm0 = _level(iso3, "ADM0", cache, log)
         if adm0 is None:
             raise LookupError(f"geoBoundaries has no outline for {iso3}")
@@ -155,7 +172,10 @@ def _polys(geometry: dict):
 
 
 def _name_twins(districts: list[Area]) -> None:
-    """Districts that share a name get their division's slug instead of a number ('sao-sebastiao-sao-paulo', not 'sao-sebastiao-2')."""
+    """
+    Districts that share a name get their division's slug instead of a number
+    ('sao-sebastiao-sao-paulo', not 'sao-sebastiao-2').
+    """
     bases = [getattr(d, "base", d.slug) for d in districts]
     twins = {b for b in bases if bases.count(b) > 1}
     used: set[str] = set()
@@ -215,7 +235,10 @@ def _get(url: str) -> bytes | None:
 
 
 def _level(iso3: str, adm: str, cache: pathlib.Path, log) -> list[dict] | None:
-    """One level's features (its simplified outlines), kept in `cache`; None when geoBoundaries has no such level."""
+    """
+    One level's features (its simplified outlines), kept in `cache`; None when
+    geoBoundaries has no such level.
+    """
     f = cache / f"{iso3}-{adm}.json"
     if f.exists():
         data = json.loads(f.read_text())

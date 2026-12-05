@@ -1,8 +1,10 @@
 """
-Polite, read-only access to Wikipedia, Wikidata and Wikimedia Commons for the places snapshot (standard library only).
+Polite, read-only access to Wikipedia, Wikidata and Wikimedia Commons for the places
+snapshot (standard library only).
 
-One request at a time with a short pause, Wikimedia's `maxlag`, and a wait (as long as the server asks) on "too many requests":
-the snapshot is built once a month, so it may be slow but must never be rude to a shared public service.
+One request at a time with a short pause, Wikimedia's `maxlag`, and a wait (as long as
+the server asks) on "too many requests": the snapshot is built once a month, so it may
+be slow but must never be rude to a shared public service.
 """
 
 import gzip
@@ -15,7 +17,10 @@ import urllib.request
 
 
 def user_agent() -> str:
-    """Wikimedia asks every bot for a way to reach its operator: WIKI_PLACES_CONTACT (a URL or e-mail), else the GitHub repo running it."""
+    """
+    Wikimedia asks every bot for a way to reach its operator: WIKI_PLACES_CONTACT (a URL
+    or e-mail), else the GitHub repo running it.
+    """
     contact = os.environ.get("WIKI_PLACES_CONTACT") or (
         f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}"
         if os.environ.get("GITHUB_REPOSITORY") and os.environ.get("GITHUB_SERVER_URL")
@@ -23,7 +28,8 @@ def user_agent() -> str:
     )
     if not contact:
         raise SystemExit(
-            "Set WIKI_PLACES_CONTACT to a URL or e-mail where Wikimedia can reach you (their User-Agent policy)."
+            "Set WIKI_PLACES_CONTACT to a URL or e-mail where Wikimedia can reach "
+            "you (their User-Agent policy)."
         )
     return f"wiki-places/1.0 (monthly places snapshot; {contact})"
 
@@ -39,7 +45,8 @@ def api(lang: str) -> str:
     return f"https://{lang}.wikipedia.org/w/api.php"
 
 
-# Wikimedia's maxlag: the API refuses while its replicas are more seconds behind than this, and the request waits
+# Wikimedia's maxlag: the API refuses while its replicas are more seconds behind than
+# this, and the request waits
 MAXLAG = 5
 # after SLOW_AFTER seconds of refusals, accept MAXLAG_SLOW for SLOW_FOR seconds
 MAXLAG_SLOW, SLOW_AFTER, SLOW_FOR = 30, 120, 3600
@@ -51,15 +58,20 @@ class Wiki:
     ):
         self.pause = pause
         self.tries = tries
-        # how long, in all, one request may wait for a busy server (maxlag): Wikidata can lag for many minutes
+        # how long, in all, one request may wait for a busy server (maxlag): Wikidata
+        # can lag for many minutes
         self.patience = patience
         self.log = log
         self.calls = 0
-        # hosts whose replicas have lagged past MAXLAG for SLOW_AFTER seconds: until when they are asked with MAXLAG_SLOW
+        # hosts whose replicas have lagged past MAXLAG for SLOW_AFTER seconds: until
+        # when they are asked with MAXLAG_SLOW
         self.slow_until: dict[str, float] = {}
 
     def get(self, endpoint: str, **params) -> dict:
-        """One API request, tried again after a pause when the server is busy or asks us to slow down."""
+        """
+        One API request, tried again after a pause when the server is busy or asks us to
+        slow down.
+        """
         params = {
             "format": "json",
             "formatversion": "2",
@@ -76,7 +88,8 @@ class Wiki:
             slow = time.monotonic() < self.slow_until.get(host, 0)
             params["maxlag"] = str(MAXLAG_SLOW if slow else MAXLAG)
             query = urllib.parse.urlencode(params)
-            # a batch of 50 long titles (photo file names) is too long for a URL (414): such a request is sent as a POST, which the API reads the same
+            # a batch of 50 long titles (photo file names) is too long for a URL (414):
+            # such a request is sent as a POST, which the API reads the same
             url, body = (
                 (endpoint + "?" + query, None)
                 if len(query) < MAX_URL
@@ -89,7 +102,8 @@ class Wiki:
                     headers={
                         "User-Agent": user_agent(),
                         "Accept": "application/json",
-                        # compressed answers, as Wikimedia asks of bots: a tenth of the traffic
+                        # compressed answers, as Wikimedia asks of bots: a tenth of the
+                        # traffic
                         "Accept-Encoding": "gzip",
                     },
                 )
@@ -103,7 +117,9 @@ class Wiki:
                     asked = e.headers.get("Retry-After", "")
                     delay = float(asked) if asked.isdigit() else wait
                     self.log(
-                        f"  {e.code} from {urllib.parse.urlsplit(endpoint).netloc}, waiting {delay:.0f} s"
+                        f"  {e.code} from "
+                        f"{urllib.parse.urlsplit(endpoint).netloc}, waiting "
+                        f"{delay:.0f} s"
                     )
                     time.sleep(delay)
                     wait = min(wait * 2, 300)
@@ -120,23 +136,30 @@ class Wiki:
                 "ratelimited",
                 "internal_api_error_DBQueryTimeoutError",
             ):
-                # the server is busy, not broken: wait (as long as it asks, within the patience) without using up a try
+                # the server is busy, not broken: wait (as long as it asks, within the
+                # patience) without using up a try
                 lag = error.get("lag")
                 delay = max(wait, float(lag) if isinstance(lag, (int, float)) else 0)
                 if waited + delay > self.patience:
                     raise RuntimeError(
-                        f"{endpoint}: still busy ({error.get('code')}) after {waited:.0f} s"
+                        f"{endpoint}: still busy ({error.get('code')}) after "
+                        f"{waited:.0f} s"
                     )
                 self.log(
-                    f"  {urllib.parse.urlsplit(endpoint).netloc} busy ({error.get('code')}"
+                    (
+                        f"  {urllib.parse.urlsplit(endpoint).netloc} busy "
+                        f"({error.get('code')}"
+                    )
                     + (f", {lag:.0f} s behind" if isinstance(lag, (int, float)) else "")
                     + f"), waiting {delay:.0f} s"
                 )
                 time.sleep(delay)
                 waited += delay
                 tries -= 1
-                # a replica that stays a little behind for long (Wikidata's, seen from some data centres, for hours): accept a
-                # larger lag for a while instead of waiting it out, as reads add little to its load; a large lag is still waited for
+                # a replica that stays a little behind for long (Wikidata's, seen from
+                # some data centres, for hours): accept a larger lag for a while instead
+                # of waiting it out, as reads add little to its load; a large lag is
+                # still waited for
                 if error.get("code") == "maxlag" and not slow:
                     slow_since = (
                         slow_since if slow_since is not None else waited - delay
@@ -144,7 +167,9 @@ class Wiki:
                     if waited - slow_since >= SLOW_AFTER:
                         self.slow_until[host] = time.monotonic() + SLOW_FOR
                         self.log(
-                            f"  {host} has been behind for {waited - slow_since:.0f} s: accepting up to {MAXLAG_SLOW} s for {SLOW_FOR // 60:.0f} min"
+                            f"  {host} has been behind for "
+                            f"{waited - slow_since:.0f} s: accepting up to "
+                            f"{MAXLAG_SLOW} s for {SLOW_FOR // 60:.0f} min"
                         )
                 wait = min(wait * 2, 120)
                 continue
@@ -156,7 +181,10 @@ class Wiki:
         raise RuntimeError(f"{endpoint}: no answer after {self.tries} tries")
 
     def query(self, endpoint: str, **params) -> tuple[list[dict], dict[str, list]]:
-        """Every result of an action=query request, following `continue`: pages merged by id, lists (categorymembers, normalized) joined."""
+        """
+        Every result of an action=query request, following `continue`: pages merged by
+        id, lists (categorymembers, normalized) joined.
+        """
         pages: dict = {}
         lists: dict[str, list] = {}
         cont: dict = {}
@@ -187,9 +215,11 @@ def category_pages(
     w: Wiki, lang: str, category: str, depth: int, max_categories: int = 400
 ) -> list[tuple[int, str]]:
     """
-    The articles (page id, title) in a category and its sub-categories down to `depth` levels, in the order they were found.
-    Unlike a `deepcat:` search this never ranks or caps: a sight deep in "Tourist attractions in Bandarban District" is found
-    as surely as one at the top, and the noise a whole category tree brings (festivals, animals, cities) is left to the filters.
+    The articles (page id, title) in a category and its sub-categories down to `depth`
+    levels, in the order they were found. Unlike a `deepcat:` search this never ranks or
+    caps: a sight deep in "Tourist attractions in Bandarban District" is found as surely
+    as one at the top, and the noise a whole category tree brings (festivals, animals,
+    cities) is left to the filters.
     """
     seen_cats = {category}
     queue = [(category, 0)]
@@ -214,7 +244,10 @@ def category_pages(
 
 
 def page_details(w: Wiki, lang: str, pageids: list[int]) -> dict[int, dict]:
-    """Coordinates (with Wikipedia's country tag), short description, lead photo, Wikidata id and reading figure of each page."""
+    """
+    Coordinates (with Wikipedia's country tag), short description, lead photo, Wikidata
+    id and reading figure of each page.
+    """
     out: dict[int, dict] = {}
     for batch in chunks(pageids, 50):
         pages, _ = w.query(
@@ -258,7 +291,10 @@ def page_details(w: Wiki, lang: str, pageids: list[int]) -> dict[int, dict]:
 
 
 def extracts(w: Wiki, lang: str, pageids: list[int]) -> dict[int, str]:
-    """The lead section of each page as plain text (Wikipedia gives at most 20 whole leads per request)."""
+    """
+    The lead section of each page as plain text (Wikipedia gives at most 20 whole leads
+    per request).
+    """
     out: dict[int, str] = {}
     for batch in chunks(pageids, 20):
         pages, _ = w.query(
@@ -289,7 +325,10 @@ NOT_WIKIPEDIA = {
 
 
 def wikidata(w: Wiki, qids: list[str]) -> dict[str, dict]:
-    """English label and description, coordinates (P625) and the number of Wikipedias with a page on it, of each Wikidata item."""
+    """
+    English label and description, coordinates (P625) and the number of Wikipedias with
+    a page on it, of each Wikidata item.
+    """
     out: dict[str, dict] = {}
     for batch in chunks(sorted(set(qids)), 50):
         d = w.get(
@@ -297,7 +336,8 @@ def wikidata(w: Wiki, qids: list[str]) -> dict[str, dict]:
             action="wbgetentities",
             ids="|".join(batch),
             props="labels|descriptions|claims|sitelinks",
-            # "mul" is the name for every language, which Wikidata keeps instead of an identical English one
+            # "mul" is the name for every language, which Wikidata keeps instead of an
+            # identical English one
             languages="en|mul",
         )
         for qid, e in (d.get("entities") or {}).items():
@@ -330,10 +370,14 @@ def wikidata(w: Wiki, qids: list[str]) -> dict[str, dict]:
 
 
 def local_categories(w: Wiki, lang: str, en_titles: list[str]) -> dict[str, str]:
-    """The same categories on another language's Wikipedia, found through Wikidata's links between them (no category name is written by hand)."""
+    """
+    The same categories on another language's Wikipedia, found through Wikidata's links
+    between them (no category name is written by hand).
+    """
     out: dict[str, str] = {}
     for batch in chunks(en_titles, 50):
-        # both links are asked for, so each answer can be matched back to the English title it came from
+        # both links are asked for, so each answer can be matched back to the English
+        # title it came from
         d = w.get(
             WIKIDATA,
             action="wbgetentities",
@@ -351,8 +395,10 @@ def local_categories(w: Wiki, lang: str, en_titles: list[str]) -> dict[str, str]
 
 def image_info(w: Wiki, lang: str, files: list[str]) -> dict[str, dict]:
     """
-    For each lead photo (file name as Wikipedia's page gives it): its addresses, author and licence. Only free files on Wikimedia
-    Commons are returned: a file kept on the Wikipedia itself is usually a non-free one used under fair use, which may not be passed on.
+    For each lead photo (file name as Wikipedia's page gives it): its addresses, author
+    and licence. Only free files on Wikimedia Commons are returned: a file kept on the
+    Wikipedia itself is usually a non-free one used under fair use, which may not be
+    passed on.
     """
     out: dict[str, dict] = {}
     for batch in chunks(sorted(set(files)), 50):

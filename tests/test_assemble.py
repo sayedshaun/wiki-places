@@ -1,4 +1,7 @@
-"""Tests of the snapshot's pure parts (no network):  python3 -I -m unittest discover -s tests"""
+"""
+Tests of the snapshot's pure parts (no network):  python3 -I -m unittest discover -s
+tests
+"""
 
 import pathlib
 import sys

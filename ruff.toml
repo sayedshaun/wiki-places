@@ -1,7 +1,13 @@
-# Formatting for the Python in tools/ and firebase/tests/ (build and test scripts; nothing here ships in the app).
-# Run: ruff format tools firebase/tests
+# Lint and format settings for the build scripts and tests (`pre-commit run -a`, or
+# `ruff check . && ruff format .`). Markdown is left alone: the README's examples are laid
+# out by hand.
 line-length = 88
-target-version = "py310"
+target-version = "py311"
+extend-exclude = ["*.md"]
+
+[lint]
+# the defaults, the line length, and import order (what the code already follows)
+extend-select = ["E501", "I"]
 
 [format]
 quote-style = "double"
