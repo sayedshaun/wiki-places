@@ -79,6 +79,22 @@ with the photo.
 
 When it was built, how many places and photos, how many came from each language and where the coordinates came from, and the credits.
 
+## How it compares
+
+Other open sources of places, and why this project exists alongside them (check each project's current terms before you rely on it):
+
+| | Wikivoyage listings | OpenTripMap | Overture Maps Places / Foursquare OS Places | OpenStreetMap | wiki-places |
+|---|---|---|---|---|---|
+| Sights only, not shops and cafés | mostly | yes | no: mostly businesses | mixed | yes |
+| A description to show | short, uneven | no | no | no | the Wikipedia lead paragraph, with its credit |
+| Places only the country's own Wikipedia has | no | no | no | partly | yes, with English names from Wikidata |
+| Popularity, to sort what matters | no | partly | no | no | yes, from page views |
+| District and division of each place | no | no | no | no | yes (geoBoundaries) |
+| Open files, commercial use, no API key | yes (CC BY-SA) | no: a hosted API | yes (CDLA-Permissive-2.0 / Apache-2.0) | yes (ODbL, share-alike database) | yes (CC BY-SA) |
+
+They are good sources for other things: OpenStreetMap and Overture for small spots Wikipedia has no page about (viewpoints, local
+parks), Wikivoyage for travellers' tips. They may become extra sources here later.
+
 ## How it is built
 
 ```
