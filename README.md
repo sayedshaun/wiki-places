@@ -19,8 +19,10 @@ https://github.com/sayedshaun/wiki-places/releases/latest/download/bd-version.js
 https://github.com/sayedshaun/wiki-places/releases/latest/download/index.json        every country in the release
 ```
 
-The latest release always holds every country: one whose build failed this month, or whose new build had far fewer places than the
-last (a sign that something broke), keeps the previous month's files, and the release notes say so.
+Each month has its own release, `snapshot-YYYY-MM`. While it is built it is a pre-release that fills up country by country, and the
+previous month's stays the latest; when it is done it becomes the latest. The latest release always holds every country: one whose
+build failed that month, or whose new build had far fewer places than the last (a sign that something broke), keeps the previous
+month's files, and the release notes say so.
 
 Download them for your own use or your build. An app with many users should not send every phone to GitHub: put a small cache in front
 (any caching proxy or CDN that fetches `releases/latest/download/<file>`) or copy the files to your own server. Licence: **CC BY-SA 4.0**, see [DATA_LICENSE.md](DATA_LICENSE.md).
@@ -80,13 +82,13 @@ When it was built, how many places and photos, how many came from each language 
 ## How it is built
 
 ```
-.github/workflows/monthly.yml   on the 1st of each month: build each country (two at a time), publish a Release
+.github/workflows/monthly.yml   daily: builds what this month's release still lacks (two countries at a time), so it resumes after any stop
 scripts/build_places.py         builds one country, several, or all into out/<cc>/
 scripts/wiki.py                 polite Wikipedia / Wikidata / Commons access: one request at a time, maxlag, waits when asked
 scripts/assemble.py             pages → places: in the country? a place to visit? duplicates, coordinates, popularity (pure, tested)
 scripts/areas.py, geo.py        districts and divisions: areas/<cc>/ when present, else geoBoundaries
 scripts/make_countries.py       writes countries/generated.json from Wikidata: ISO codes and the Wikipedias of official languages
-scripts/publish.py              puts the release together: this month's builds, last month's files for the rest, index.json
+scripts/publish.py              adds each built country to the month's release; finishes the month (index.json, last month's files for the rest)
 config/countries.json           every country: code, its name as Wikipedia's categories write it, whether it has administrative areas
 config/place_types.json         the categories read in every country ("Mosques in {country}" → religious) and words that mark a non-place
 config/filters.json             more words that mark a non-place, matched as whole words
@@ -121,8 +123,14 @@ python3 -I scripts/build_places.py all --skip-days 20   # every country: a day o
 | `COUNTRIES` | variable | Countries to build, space separated, or `all` (the default) |
 | `WIKI_PLACES_CONTACT` | variable | Contact sent to Wikimedia; the repository's URL when unset |
 
-No secrets are needed. A country whose new build has under 80% of last month's places keeps last month's files and the run is marked
-failed, so GitHub sends you an e-mail.
+No secrets are needed. The run starts every day at 03:00 UTC and builds only what the month's release does not hold yet: on the
+1st that is every country, on other days what is left. Each country goes into the release as soon as it is built, so a run that stops
+(a time limit, a cancelled run, a Wikimedia outage) loses nothing and the next run carries on. The month is finished when every
+country is in, or on the 10th at the latest, when the rest keep last month's files. A country whose new build has under 80% of last
+month's places is not added, and its job fails, so GitHub sends you an e-mail. A run started by hand can name countries to build again.
+
+GitHub pauses scheduled workflows in a public repository after 60 days without a commit; it e-mails first, and one click (or a
+commit) turns them back on.
 
 ## Contributing
 

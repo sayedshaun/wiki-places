@@ -1,18 +1,26 @@
-# Builds every chosen country from Wikipedia and Wikidata on the 1st of each month and publishes the files as a GitHub Release. The
-# latest release always holds every country: one that failed or was not rebuilt keeps last month's files (scripts/publish.py).
+# Builds every country from Wikipedia and Wikidata into the month's release, `snapshot-YYYY-MM`, and resumes where it stopped.
+#
+# - Every day at 03:00 UTC (and when started by hand) the run builds the countries the month's release does not hold yet. On the 1st
+#   that is every country; on the other days only what is left, so a run that stopped (a time limit, a cancelled run, a Wikimedia
+#   outage) carries on from where it was. A day with nothing left ends in a minute.
+# - Each country's files go into the release as soon as it is built (scripts/publish.py stage), so nothing built is lost.
+# - The month's release is a pre-release while it is built; the previous month's stays the latest, complete set. When every country
+#   is in, or on the 10th at the latest, the month is finished: a country still without this month's files keeps last month's, and
+#   the release becomes the latest. The very first month has nothing to fall back on, so it carries on until every country is in.
 #
 # Which countries: the repository variable COUNTRIES (Settings → Secrets and variables → Actions → Variables), space separated, or
-# "all"; unset means all. A manual run (Actions → Monthly build → Run workflow) can name its own. No secrets are needed.
+# "all"; unset means all. A run started by hand (Actions → Monthly build → Run workflow) can name countries to build again even when
+# the month already has them. No secrets are needed.
 
 name: Monthly build
 
 on:
   schedule:
-    - cron: "0 3 1 * *"
+    - cron: "0 3 * * *"
   workflow_dispatch:
     inputs:
       countries:
-        description: "Country codes separated by spaces (bd np), or all; empty for the COUNTRIES variable (default: all)"
+        description: "Countries to build again now, space separated (bd np); empty: carry on with what this month still lacks"
         required: false
         default: ""
 
@@ -23,32 +31,54 @@ concurrency:
   group: monthly-build
   cancel-in-progress: false
 
+env:
+  GH_TOKEN: ${{ github.token }}
+  WANTED: ${{ vars.COUNTRIES || 'all' }}
+  # the day of the month by which the month is finished even when some countries keep failing
+  LAST_DAY: "10"
+
 jobs:
   plan:
     runs-on: ubuntu-latest
     outputs:
-      countries: ${{ steps.list.outputs.countries }}
+      tag: ${{ steps.plan.outputs.tag }}
+      countries: ${{ steps.plan.outputs.countries }}
+      all: ${{ steps.plan.outputs.all }}
     steps:
       - uses: actions/checkout@v4
-      - name: Countries to build
-        id: list
+      - name: This month's release and what it still lacks
+        id: plan
         env:
-          WANTED: ${{ inputs.countries || vars.COUNTRIES || 'all' }}
+          AGAIN: ${{ inputs.countries }}
         run: |
-          python3 - >> "$GITHUB_OUTPUT" <<'EOF'
-          import json, os
-          wanted = os.environ["WANTED"].lower().split()
+          tag="snapshot-$(date -u +%Y-%m)"
+          if ! gh release view "$tag" > /dev/null 2>&1; then
+            gh release create "$tag" --prerelease --title "Places snapshot $(date -u +%Y-%m) (being built)" \
+              --notes "Being built: countries are added as they finish. Until then the previous release is the latest complete one."
+            echo "created $tag"
+          fi
+          gh release view "$tag" --json isPrerelease,assets > release.json
+          python3 - "$tag" >> "$GITHUB_OUTPUT" <<'EOF'
+          import json, os, sys
           known = [c["code"].lower() for c in json.load(open("config/countries.json")) if c.get("areas", True)]
-          if wanted == ["all"]:
-              wanted = known
-          unknown = [c for c in wanted if c not in known]
+          wanted = os.environ["WANTED"].lower().split()
+          wanted = known if wanted == ["all"] else wanted
+          again = os.environ.get("AGAIN", "").lower().split()
+          unknown = [c for c in wanted + again if c not in known]
           if unknown:
               raise SystemExit(f"not in config/countries.json: {unknown}")
-          print("countries=" + json.dumps(wanted))
+          rel = json.load(open("release.json"))
+          have = {a["name"][:2] for a in rel["assets"] if a["name"].endswith("-version.json")}
+          todo = again or ([c for c in wanted if c not in have] if rel["isPrerelease"] else [])
+          print(f"have {len(have)}, wanted {len(wanted)}, to build {len(todo)}: {' '.join(todo)}", file=sys.stderr)
+          print(f"tag={sys.argv[1]}")
+          print("countries=" + json.dumps(todo))
+          print("all=" + " ".join(wanted))
           EOF
 
   build:
     needs: plan
+    if: needs.plan.outputs.countries != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 345
     strategy:
@@ -73,16 +103,22 @@ jobs:
         env:
           WIKI_PLACES_CONTACT: ${{ vars.WIKI_PLACES_CONTACT }}
         run: python3 -u -I scripts/build_places.py ${{ matrix.country }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: country-${{ matrix.country }}
-          path: out/${{ matrix.country }}/
-          if-no-files-found: ignore # a country with no places
-          retention-days: 7
+      - name: Add it to ${{ needs.plan.outputs.tag }}
+        env:
+          CC: ${{ matrix.country }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          mkdir -p prev
+          # the latest complete release's files of this country, to compare with (none in the first month)
+          gh release download --dir prev --pattern "$CC-*.json" 2> /dev/null || true
+          python3 -I scripts/publish.py stage "$CC" --built out --previous prev --release release
+          if ls release/*.json > /dev/null 2>&1; then
+            gh release upload "$TAG" release/*.json --clobber
+          fi
 
-  publish:
+  finish:
     needs: [plan, build]
-    # publish whatever was built, even when some countries failed (they are named in the run, and keep last month's files)
+    # also after failed or cancelled builds: what was built is in the release; the notes say what is left
     if: always() && needs.plan.result == 'success'
     runs-on: ubuntu-latest
     steps:
@@ -90,32 +126,39 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: country-*
-          path: dist
-      - name: Last month's files
+      - name: Index, notes, and the end of the month's build
         env:
-          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          ALL: ${{ needs.plan.outputs.all }}
+          BUILT: ${{ needs.plan.outputs.countries }}
         run: |
-          mkdir -p prev out
-          gh release download --dir prev --pattern '*.json' || echo "No earlier release: this is the first."
-          for d in dist/country-*; do [ -d "$d" ] && cp -r "$d" "out/${d#dist/country-}"; done
-      - name: Put the release together
-        id: assemble
-        run: |
-          set +e
-          python3 -I scripts/publish.py --built out --previous prev --release release
-          echo "code=$?" >> "$GITHUB_OUTPUT"
-      - name: Publish the release
-        if: steps.assemble.outputs.code != '2'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          day="$(date -u +%Y-%m-%d)"
-          gh release create "snapshot-$day-${{ github.run_number }}" release/*.json \
-            --title "Places snapshot $day" --notes-file release/notes.md --latest
-      - name: Fail when a country was refused
-        # its new build had far fewer places than last month's; the release kept last month's files for it. GitHub e-mails the failure.
-        if: steps.assemble.outputs.code != '0'
-        run: exit 1
+          building=$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)
+          if [ "$building" != "true" ] && [ "$BUILT" = "[]" ]; then
+            echo "$TAG is finished and nothing was built: nothing to do."
+            exit 0
+          fi
+          mkdir -p cur prev
+          gh release download "$TAG" --dir cur --pattern '??-version.json' 2> /dev/null || true
+          have=$(ls cur | wc -l)
+          wanted=$(echo $ALL | wc -w)
+          # a latest complete release to fall back on (none before the first month is finished)
+          earlier=$(gh release view --json tagName --jq .tagName 2> /dev/null || true)
+          complete=""
+          if [ "$building" != "true" ] || [ "$have" -ge "$wanted" ]; then
+            complete="--complete"
+          elif [ -n "$earlier" ] && [ "$(date -u +%-d)" -ge "$LAST_DAY" ]; then
+            complete="--complete"
+          fi
+          if [ "$building" = "true" ] && [ -n "$complete" ]; then
+            # the latest complete release, for the countries this month could not build (none in the first month)
+            gh release download --dir prev --pattern '*.json' 2> /dev/null || true
+          fi
+          python3 -I scripts/publish.py finish --current cur --previous prev --release release --countries "$ALL" $complete
+          gh release upload "$TAG" release/*.json --clobber
+          if [ "$building" = "true" ] && [ -n "$complete" ]; then
+            gh release edit "$TAG" --prerelease=false --latest --title "Places snapshot ${TAG#snapshot-}" --notes-file release/notes.md
+            echo "$TAG finished: $have of $wanted countries built this month."
+          else
+            gh release edit "$TAG" --notes-file release/notes.md
+            echo "$TAG: $have of $wanted countries this month."
+          fi

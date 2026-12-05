@@ -39,9 +39,13 @@ def api(lang: str) -> str:
 
 
 class Wiki:
-    def __init__(self, pause: float = 0.25, tries: int = 7, log=print):
+    def __init__(
+        self, pause: float = 0.25, tries: int = 7, patience: float = 1800, log=print
+    ):
         self.pause = pause
         self.tries = tries
+        # how long, in all, one request may wait for a busy server (maxlag): Wikidata can lag for many minutes
+        self.patience = patience
         self.log = log
         self.calls = 0
 
@@ -61,9 +65,11 @@ class Wiki:
             else (endpoint, query.encode())
         )
         wait = 3.0
-        for _ in range(self.tries):
+        tries, waited = 0, 0.0
+        while tries < self.tries:
             time.sleep(self.pause)
             self.calls += 1
+            tries += 1
             try:
                 req = urllib.request.Request(
                     url,
@@ -94,8 +100,20 @@ class Wiki:
                 "ratelimited",
                 "internal_api_error_DBQueryTimeoutError",
             ):
-                time.sleep(wait)
-                wait = min(wait * 2, 300)
+                # the server is busy, not broken: wait (as long as it asks, within the patience) without using up a try
+                lag = error.get("lag")
+                delay = max(wait, float(lag) if isinstance(lag, (int, float)) else 0)
+                if waited + delay > self.patience:
+                    raise RuntimeError(
+                        f"{endpoint}: still busy ({error.get('code')}) after {waited:.0f} s"
+                    )
+                self.log(
+                    f"  {urllib.parse.urlsplit(endpoint).netloc} busy ({error.get('code')}), waiting {delay:.0f} s"
+                )
+                time.sleep(delay)
+                waited += delay
+                tries -= 1
+                wait = min(wait * 2, 120)
                 continue
             if error:
                 raise RuntimeError(

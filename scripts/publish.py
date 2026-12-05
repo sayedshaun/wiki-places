@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 """
-Puts together the files of a new release from this run's builds (out/<cc>/) and the previous release's files (prev/), so the latest
-release always holds every country, even one that failed this month or was not rebuilt:
+The release side of the monthly run, in two steps (see .github/workflows/monthly.yml).
 
-  <cc>-places.json, <cc>-place_images.json, <cc>-version.json   one set per country
-  index.json                                                    every country in the release: when built, how many places and photos
-  notes.md                                                      the release's description
+Each month has its own release, `snapshot-YYYY-MM`, a pre-release while it is built. A country's files are added to it as soon as that
+country is built, so a run that stops loses nothing: the next run (the next day's, or one started by hand) builds only the countries
+the month's release does not hold yet. The previous month's release stays the latest, complete set until the new one is finished.
 
-A country whose new build holds under 80% of the places of the previous release's (a busy day at Wikipedia, a category renamed) keeps
-the previous files, and the script ends with exit code 1 once everything is written, so the run is marked failed and its owner gets an
-e-mail; --force takes the new build anyway.
+  stage   one country, right after its build: its files under the release's names, checked against the latest release
+          python3 -I scripts/publish.py stage bd --built out --previous prev --release release
+          A new build with under 80% of the latest release's places is refused (exit 1, nothing staged): something broke.
 
-  python3 -I scripts/publish.py --built out --previous prev --release release
+  finish  the month: index.json and the notes, from the version files the month's release holds (cur/); when it is complete, the
+          countries it lacks (refused, or failing to the end) get the previous release's files (prev/)
+          python3 -I scripts/publish.py finish --current cur --previous prev --release release --countries "bd np" [--complete]
+
+Every country's release names: <cc>-places.json, <cc>-place_images.json, <cc>-version.json; and index.json for all.
 """
 
 import argparse
@@ -31,68 +34,82 @@ def names(cc: str) -> dict:
     return {kind: f"{cc}-{kind}.json" for kind in KINDS}
 
 
-def take_build(cc: str, built: pathlib.Path, release: pathlib.Path) -> dict:
-    """Copies one country's new build into the release under the release's names; its version.json names those files."""
-    version = json.loads((built / "version.json").read_text())
-    for kind, name in names(cc).items():
-        shutil.copy(built / version["files"][kind], release / name)
-    version["files"] = names(cc)
-    (release / f"{cc}-version.json").write_text(
-        json.dumps(version, ensure_ascii=False, indent=1) + "\n"
-    )
-    return version
+def files_of(cc: str) -> list[str]:
+    return [*names(cc).values(), f"{cc}-version.json"]
 
 
-def take_previous(cc: str, prev: pathlib.Path, release: pathlib.Path) -> dict:
-    for name in [*names(cc).values(), f"{cc}-version.json"]:
-        shutil.copy(prev / name, release / name)
-    return json.loads((prev / f"{cc}-version.json").read_text())
-
-
-def publish(
-    built: pathlib.Path, prev: pathlib.Path, release: pathlib.Path, force: bool = False
-) -> dict[str, str]:
-    """Writes the release folder; returns each country's fate: 'new', 'first', 'kept' (refused, previous kept) or 'carried'."""
+def stage(
+    cc: str,
+    built: pathlib.Path,
+    prev: pathlib.Path,
+    release: pathlib.Path,
+    force: bool = False,
+) -> str:
+    """One country's new build into `release` under the release's names: 'new', 'first', 'refused', 'partial' or 'none' (no places)."""
+    d = built / cc
+    if not (d / "version.json").exists():
+        print(f"{cc}: no build (no places, or it failed)")
+        return "none"
+    new = json.loads((d / "version.json").read_text())
+    if new.get("partial"):
+        print(f"{cc}: a partial build (--only or --no-local): not published")
+        return "partial"
+    old_file = prev / f"{cc}-version.json"
+    old = json.loads(old_file.read_text()) if old_file.exists() else None
+    if old and new["places"] < old["places"] * MIN_SHARE and not force:
+        print(
+            f"{cc}: refused: {new['places']} places, under {MIN_SHARE:.0%} of the latest release's {old['places']}"
+        )
+        return "refused"
     release.mkdir(parents=True, exist_ok=True)
-    fate: dict[str, str] = {}
+    for kind, name in names(cc).items():
+        shutil.copy(d / new["files"][kind], release / name)
+    new["files"] = names(cc)
+    (release / f"{cc}-version.json").write_text(
+        json.dumps(new, ensure_ascii=False, indent=1) + "\n"
+    )
+    print(
+        f"{cc}: {old['places']} → {new['places']} places"
+        if old
+        else f"{cc}: first release, {new['places']} places"
+    )
+    return "new" if old else "first"
+
+
+def finish(
+    current: pathlib.Path,
+    prev: pathlib.Path,
+    release: pathlib.Path,
+    countries: list[str],
+    complete: bool,
+) -> dict[str, str]:
+    """
+    Writes index.json and notes.md for the month's release into `release`; when `complete`, also the previous release's files of every
+    wanted country the month lacks. Returns each country's state: 'built' (this month), 'carried' (previous files, now copied),
+    'missing' (none yet; when complete, it has none anywhere).
+    """
+    release.mkdir(parents=True, exist_ok=True)
     versions: dict[str, dict] = {}
-    for d in sorted(p for p in built.iterdir() if p.is_dir() and len(p.name) == 2):
-        if not (d / "version.json").exists():
+    state: dict[str, str] = {}
+    for f in sorted(current.glob("??-version.json")) if current.exists() else []:
+        versions[f.name[:2]], state[f.name[:2]] = json.loads(f.read_text()), "built"
+    for cc in countries:
+        if cc in state:
             continue
-        cc = d.name
-        new = json.loads((d / "version.json").read_text())
-        if new.get("partial"):
-            print(f"{cc}: a partial build (--only or --no-local): left out")
-            continue
-        old_file = prev / f"{cc}-version.json"
-        old = json.loads(old_file.read_text()) if old_file.exists() else None
-        if (
-            old
-            and new["places"] < old["places"] * MIN_SHARE
-            and not force
-            and all((prev / n).exists() for n in names(cc).values())
-        ):
-            print(
-                f"{cc}: refused: {new['places']} places, under {MIN_SHARE:.0%} of the previous {old['places']}; the previous files stay"
-            )
-            versions[cc], fate[cc] = take_previous(cc, prev, release), "kept"
-            continue
-        versions[cc] = take_build(cc, d, release)
-        fate[cc] = "new" if old else "first"
-        if old:
-            print(f"{cc}: {old['places']} → {new['places']} places")
+        if complete and all((prev / n).exists() for n in files_of(cc)):
+            for n in files_of(cc):
+                shutil.copy(prev / n, release / n)
+            versions[cc] = json.loads((prev / f"{cc}-version.json").read_text())
+            state[cc] = "carried"
         else:
-            print(f"{cc}: first release, {new['places']} places")
-    for f in sorted(prev.glob("??-version.json")) if prev.exists() else []:
-        cc = f.name[:2]
-        if cc not in fate and all((prev / n).exists() for n in names(cc).values()):
-            versions[cc], fate[cc] = take_previous(cc, prev, release), "carried"
+            state[cc] = "missing"
 
     index = {
         "format": FORMAT,
         "updated": datetime.datetime.now(datetime.timezone.utc).strftime(
             "%Y-%m-%dT%H:%M:%SZ"
         ),
+        "complete": complete,
         "countries": {
             cc: {"built": v["built"], "places": v["places"], "photos": v["photos"]}
             for cc, v in sorted(versions.items())
@@ -102,72 +119,87 @@ def publish(
         json.dumps(index, ensure_ascii=False, indent=1) + "\n"
     )
 
-    label = {
-        "new": "rebuilt",
-        "first": "first release",
-        "kept": "**refused** (too few places): previous kept",
-        "carried": "not rebuilt: previous kept",
-    }
+    label = {"built": "built this month", "carried": "previous month's files"}
     rows = [
-        f"| {v['country']} | {v['places']} | {v['photos']} | {v['built']} | {label[fate[cc]]} |"
+        f"| {v['country']} | {v['places']} | {v['photos']} | {v['built']} | {label[state[cc]]} |"
         for cc, v in sorted(versions.items())
     ]
-    (release / "notes.md").write_text(
-        "\n".join(
-            [
-                (
-                    "Places from Wikipedia and Wikidata, one set of files per country: `<cc>-places.json`, `<cc>-place_images.json`, "
-                    "`<cc>-version.json`; `index.json` lists them."
-                ),
-                "",
-                "| Country | Places | Photos | Built | This month |",
-                "|---|---|---|---|---|",
-                *rows,
-                "",
-                (
-                    "Text: Wikipedia, CC BY-SA 4.0 (each place's `text_source`). Facts: Wikidata, CC0. Areas: geoBoundaries, CC BY 4.0. "
-                    "Photos are links to Wikimedia Commons, each under its own licence. The data files are under CC BY-SA 4.0: see DATA_LICENSE.md."
-                ),
-            ]
+    missing = sorted(cc for cc, s in state.items() if s == "missing")
+    if complete:
+        head = (
+            "Places from Wikipedia and Wikidata, one set of files per country: `<cc>-places.json`, `<cc>-place_images.json`, "
+            "`<cc>-version.json`; `index.json` lists them."
         )
-        + "\n"
+    else:
+        head = (
+            f"**Being built.** {len(versions)} of {len(countries)} countries so far; the run carries on until all are done. "
+            "Until then the previous release is the latest complete one."
+        )
+    lines = [
+        head,
+        "",
+        "| Country | Places | Photos | Built | |",
+        "|---|---|---|---|---|",
+        *rows,
+        "",
+    ]
+    if missing:
+        lines += [
+            f"{'No data' if complete else 'Not built yet'}: {' '.join(missing)}",
+            "",
+        ]
+    lines.append(
+        "Text: Wikipedia, CC BY-SA 4.0 (each place's `text_source`). Facts: Wikidata, CC0. Areas: geoBoundaries, CC BY 4.0. "
+        "Photos are links to Wikimedia Commons, each under its own licence. The data files are under CC BY-SA 4.0: see DATA_LICENSE.md."
     )
-    return fate
+    (release / "notes.md").write_text("\n".join(lines) + "\n")
+    return state
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    ap.add_argument(
-        "--built", default="out", help="this run's builds, one folder per country"
+    sub = ap.add_subparsers(dest="step", required=True)
+    s = sub.add_parser("stage", help="one country's new build")
+    s.add_argument("country")
+    s.add_argument("--built", default="out")
+    s.add_argument("--previous", default="prev")
+    s.add_argument("--release", default="release")
+    s.add_argument("--force", action="store_true")
+    f = sub.add_parser(
+        "finish", help="index.json and notes; carry the rest when complete"
     )
-    ap.add_argument(
-        "--previous",
-        default="prev",
-        help="the previous release's files (may be missing)",
+    f.add_argument("--current", default="cur")
+    f.add_argument("--previous", default="prev")
+    f.add_argument("--release", default="release")
+    f.add_argument(
+        "--countries", required=True, help="every wanted country, space separated"
     )
-    ap.add_argument("--release", default="release", help="where to write")
-    ap.add_argument(
-        "--force",
-        action="store_true",
-        help="take a new build even with far fewer places",
-    )
+    f.add_argument("--complete", action="store_true")
     args = ap.parse_args()
-    fate = publish(
-        pathlib.Path(args.built),
+
+    if args.step == "stage":
+        result = stage(
+            args.country.lower(),
+            pathlib.Path(args.built),
+            pathlib.Path(args.previous),
+            pathlib.Path(args.release),
+            args.force,
+        )
+        return 1 if result == "refused" else 0
+    state = finish(
+        pathlib.Path(args.current),
         pathlib.Path(args.previous),
         pathlib.Path(args.release),
-        args.force,
+        args.countries.lower().split(),
+        args.complete,
     )
-    if not fate:
-        print("nothing to publish")
-        return 2
     counts = {
-        f: sum(1 for x in fate.values() if x == f) for f in sorted(set(fate.values()))
+        s: sum(1 for x in state.values() if x == s) for s in sorted(set(state.values()))
     }
-    print(f"release: {len(fate)} countries {counts}")
-    return 1 if "kept" in fate.values() else 0
+    print(f"{'complete' if args.complete else 'in progress'}: {counts}")
+    return 0
 
 
 if __name__ == "__main__":
