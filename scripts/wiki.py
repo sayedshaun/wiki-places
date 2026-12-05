@@ -243,15 +243,27 @@ def extracts(w: Wiki, lang: str, pageids: list[int]) -> dict[int, str]:
     return out
 
 
+# sitelinks that end in "wiki" but are not a language's Wikipedia
+NOT_WIKIPEDIA = {
+    "commonswiki",
+    "specieswiki",
+    "metawiki",
+    "wikidatawiki",
+    "sourceswiki",
+    "mediawikiwiki",
+    "incubatorwiki",
+}
+
+
 def wikidata(w: Wiki, qids: list[str]) -> dict[str, dict]:
-    """English label and description and coordinates (P625) of each Wikidata item."""
+    """English label and description, coordinates (P625) and the number of Wikipedias with a page on it, of each Wikidata item."""
     out: dict[str, dict] = {}
     for batch in chunks(sorted(set(qids)), 50):
         d = w.get(
             WIKIDATA,
             action="wbgetentities",
             ids="|".join(batch),
-            props="labels|descriptions|claims",
+            props="labels|descriptions|claims|sitelinks",
             languages="en",
         )
         for qid, e in (d.get("entities") or {}).items():
@@ -270,6 +282,11 @@ def wikidata(w: Wiki, qids: list[str]) -> dict[str, dict]:
                     "value"
                 ),
                 "coord": coord,
+                "sites": sum(
+                    1
+                    for site in e.get("sitelinks") or {}
+                    if site.endswith("wiki") and site not in NOT_WIKIPEDIA
+                ),
             }
     return out
 

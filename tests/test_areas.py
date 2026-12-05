@@ -35,7 +35,7 @@ class GeoBoundariesTest(unittest.TestCase):
             (d / f"XXX-{adm}.json").write_text(json.dumps(features))
         return d
 
-    def test_two_levels_numbered_slugs_and_divisions(self):
+    def test_two_levels_twins_named_by_division(self):
         cache = self.cache(
             {
                 "ADM0": [square("Country", 0, 0, 2)],
@@ -50,11 +50,24 @@ class GeoBoundariesTest(unittest.TestCase):
         areas = Areas.geoboundaries("XXX", cache)
         self.assertEqual(
             [(d.slug, d.division) for d in areas.districts],
-            [("north", "west"), ("north-2", "east"), ("south", "west")],
+            [("north-west", "west"), ("north-east", "east"), ("south", "west")],
         )
-        self.assertEqual(areas.district_of(1.5, 1.5).slug, "north-2")
+        self.assertEqual(areas.district_of(1.5, 1.5).slug, "north-east")
         # just off the land: the district with the nearest centre
         self.assertEqual(areas.district_of(-0.1, 0.4).slug, "south")
+
+    def test_twins_in_one_division_are_numbered(self):
+        cache = self.cache(
+            {
+                "ADM0": [square("Country", 0, 0, 2)],
+                "ADM1": [square("West", 0, 0, 2)],
+                "ADM2": [square("Mill", 0, 0, 1), square("Mill", 1, 1, 1)],
+            }
+        )
+        areas = Areas.geoboundaries("XXX", cache)
+        self.assertEqual(
+            [d.slug for d in areas.districts], ["mill-west", "mill-west-2"]
+        )
 
     def test_one_level_uses_the_country_as_its_division(self):
         cache = self.cache(

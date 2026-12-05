@@ -135,6 +135,7 @@ class Areas:
                     divisions, key=lambda v: haversine_km(d.lat, d.lon, v.lat, v.lon)
                 )
             ).slug
+        _name_twins(districts)
         return cls(districts)
 
 
@@ -151,6 +152,20 @@ def _polys(geometry: dict):
         if rings:
             polys.append(rings)
     return polys
+
+
+def _name_twins(districts: list[Area]) -> None:
+    """Districts that share a name get their division's slug instead of a number ('sao-sebastiao-sao-paulo', not 'sao-sebastiao-2')."""
+    bases = [getattr(d, "base", d.slug) for d in districts]
+    twins = {b for b in bases if bases.count(b) > 1}
+    used: set[str] = set()
+    for d, base in zip(districts, bases):
+        first = f"{base}-{d.division}" if base in twins and d.division else base
+        s, n = first, 2
+        while s in used:
+            s, n = f"{first}-{n}", n + 1
+        used.add(s)
+        d.slug = s
 
 
 def _areas(features: list[dict]) -> list[Area]:
@@ -172,7 +187,9 @@ def _areas(features: list[dict]) -> list[Area]:
         while s in used:
             s, n = f"{base}-{n}", n + 1
         used.add(s)
-        out.append(Area(s, name, polys))
+        area = Area(s, name, polys)
+        area.base = base
+        out.append(area)
     return out
 
 

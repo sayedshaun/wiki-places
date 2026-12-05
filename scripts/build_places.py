@@ -130,15 +130,14 @@ def build_country(code: str, args, w: wiki.Wiki) -> dict | None:
         details = wiki.page_details(w, lang, sorted({pid for _, pid in found}))
         records += [{**details[pid], "type": i} for i, pid in found if pid in details]
 
-    # Wikidata gives coordinates Wikipedia lacks and the English name of a page that exists only in another language
-    need = [
-        r["qid"]
-        for r in records
-        if r.get("qid") and (r["wiki"] != "en" or r.get("lat") is None)
-    ]
-    wd = wiki.wikidata(w, need)
-    kept = assemble.select(
-        records, code, not_a_sight, areas.territory, wd, fixes, whole_words
+    # Wikidata gives coordinates Wikipedia lacks, the English name of a page that exists only in another language, and how many
+    # Wikipedias have a page on each place (to rank them)
+    wd = wiki.wikidata(w, [r["qid"] for r in records if r.get("qid")])
+    kept = assemble.cap(
+        assemble.select(
+            records, code, not_a_sight, areas.territory, wd, fixes, whole_words
+        ),
+        types,
     )
     print(
         f"{code} kept {len(kept)} places from {len({(r['wiki'], r['pageid']) for r in records})} pages"

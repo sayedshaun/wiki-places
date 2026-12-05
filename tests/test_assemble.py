@@ -227,6 +227,25 @@ class BuildTest(unittest.TestCase):
         )
         self.assertNotIn("bnwp-8", photos)
 
+    def test_popularity_counts_every_language_by_its_wikipedias(self):
+        kept = select(
+            [page(i, f"Place {i}", read=float(i)) for i in range(1, 40)]
+            + [page(99, "Lake", wiki="be", qid="Q9")],
+            wd={"Q9": {"label": "Big Lake", "sites": 30}},
+        )
+        tiers = assemble.popularity_tiers(kept)
+        self.assertEqual(tiers["bewp-99"], 5)
+        self.assertEqual(tiers["wp-39"], 4)
+
+    def test_cap_keeps_the_best_known_of_a_type(self):
+        types = [{"label": "Lakes", "max": 2}, {"label": "Forts"}]
+        kept = select(
+            [page(i, f"Lake {i}", read=float(i), t=0) for i in range(1, 6)]
+            + [page(i, f"Fort {i}", t=1) for i in range(6, 10)]
+        )
+        ids = [r["id"] for r in assemble.cap(kept, types)]
+        self.assertEqual(ids, ["wp-4", "wp-5", "wp-6", "wp-7", "wp-8", "wp-9"])
+
     def test_popularity_is_ranked_across_the_country(self):
         kept = select([page(i, f"Place {i}", read=float(i)) for i in range(1, 41)])
         tiers = assemble.popularity_tiers(kept)

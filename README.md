@@ -58,10 +58,10 @@ Download them for your own use or your build. An app with many users should not 
 |---|---|
 | `id` | `wp-<page id>` for an English Wikipedia page; `<lang>wp-<page id>` (`bnwp-1162292`) for a page only the country's own Wikipedia has. Stable while the page lives. |
 | `name`, `description` | English. A local-only page's English name and description come from Wikidata. |
-| `district`, `division` | Slugs of the country's second and first administrative levels (geoBoundaries, or the outlines in `areas/<cc>/`). |
+| `district`, `division` | Slugs of the country's second and first administrative levels (geoBoundaries, or the outlines in `areas/<cc>/`). Districts that share a name end in their division's slug (`sao-sebastiao-sao-paulo`). |
 | `coordinate_source` | `wikipedia`, `wikidata`, or `fixed` (by `fixes/<cc>.json`). |
 | `category` | One of the categories in `config/place_types.json` (`religious`, `historical`, `nature`, `hills`, `waterfall`, `beach`, …). |
-| `popularity` | 2 to 5 from how much the English page is read, ranked within the country (top 2.5% get 5). Local-only pages get 2. |
+| `popularity` | 2 to 5, ranked within the country (top 2.5% get 5): by how many Wikipedias have a page on the place, then by how much its English page is read. |
 | `summary`, `summary_lang` | The page's lead section as plain text, in English when there is an English page, else the local language. Empty when there is none. |
 | `text_source` | **Show it wherever you show the summary**: the page, its link and its licence. |
 
@@ -88,7 +88,7 @@ Other open sources of places, and why this project exists alongside them (check 
 | Sights only, not shops and cafés | mostly | yes | no: mostly businesses | mixed | yes |
 | A description to show | short, uneven | no | no | no | the Wikipedia lead paragraph, with its credit |
 | Places only the country's own Wikipedia has | no | no | no | partly | yes, with English names from Wikidata |
-| Popularity, to sort what matters | no | partly | no | no | yes, from page views |
+| Popularity, to sort what matters | no | partly | no | no | yes, from Wikipedia coverage and page views |
 | District and division of each place | no | no | no | no | yes (geoBoundaries) |
 | Open files, commercial use, no API key | yes (CC BY-SA) | no: a hosted API | yes (CDLA-Permissive-2.0 / Apache-2.0) | yes (ODbL, share-alike database) | yes (CC BY-SA) |
 

@@ -48,8 +48,7 @@
   {
    "label": "Monuments",
    "category": "historical",
-   "wiki": "Monuments and memorials in {country}",
-   "max": 100
+   "wiki": "Monuments and memorials in {country}"
   },
   {
    "label": "National parks",
@@ -94,7 +93,8 @@
   {
    "label": "Lakes",
    "category": "river",
-   "wiki": "Lakes of {country}"
+   "wiki": "Lakes of {country}",
+   "max": 50
   },
   {
    "label": "Hills",
@@ -109,8 +109,7 @@
   {
    "label": "Other attractions",
    "category": "attraction",
-   "wiki": "Tourist attractions in {country}",
-   "max": 100
+   "wiki": "Tourist attractions in {country}"
   }
  ],
  "not_a_sight": [

@@ -108,29 +108,39 @@ def select(
                 "lat": lat,
                 "lon": lon,
                 "coord_source": source,
+                "sites": info.get("sites", 0),
             }
         )
     return kept
 
 
+def reach(r: dict) -> tuple[int, float]:
+    """How widely known a place is: the number of Wikipedias with a page on it (Wikidata), then how much its English page is read."""
+    return (r.get("sites") or 0, r.get("popularity") or 0.0)
+
+
 def popularity_tiers(kept: list[dict]) -> dict[str, int]:
     """
-    Popularity 2 to 5 from how much each English page is read, ranked across the whole country: the most read
-    2.5% get 5, the next 7.5% 4, the next 25% 3, the rest 2. Pages of other languages are read on another scale, so they start at 2.
+    Popularity 2 to 5 from each place's reach, ranked across the whole country (every language alike): the top 2.5% get 5,
+    the next 7.5% 4, the next 25% 3, the rest 2.
     """
-    read = sorted(
-        (
-            (r["id"], r["popularity"])
-            for r in kept
-            if r["wiki"] == "en" and r.get("popularity") is not None
-        ),
-        key=lambda x: -x[1],
-    )
-    n = len(read)
+    ranked = sorted(kept, key=reach, reverse=True)
+    n = len(ranked)
     return {
-        rid: 5 if i < n * 0.025 else 4 if i < n * 0.10 else 3 if i < n * 0.35 else 2
-        for i, (rid, _) in enumerate(read)
+        r["id"]: 5 if i < n * 0.025 else 4 if i < n * 0.10 else 3 if i < n * 0.35 else 2
+        for i, r in enumerate(ranked)
     }
+
+
+def cap(kept: list[dict], types: list[dict]) -> list[dict]:
+    """At most a type's `max` places of that type, the best known ones, in their order (Lakes of Belarus has hundreds of pages)."""
+    drop: set[str] = set()
+    for i, t in enumerate(types):
+        if not t.get("max"):
+            continue
+        mine = sorted((r for r in kept if r["type"] == i), key=reach, reverse=True)
+        drop |= {r["id"] for r in mine[t["max"] :]}
+    return [r for r in kept if r["id"] not in drop]
 
 
 def slugify(s: str) -> str:
