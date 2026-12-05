@@ -108,7 +108,9 @@ class Wiki:
                         f"{endpoint}: still busy ({error.get('code')}) after {waited:.0f} s"
                     )
                 self.log(
-                    f"  {urllib.parse.urlsplit(endpoint).netloc} busy ({error.get('code')}), waiting {delay:.0f} s"
+                    f"  {urllib.parse.urlsplit(endpoint).netloc} busy ({error.get('code')}"
+                    + (f", {lag:.0f} s behind" if isinstance(lag, (int, float)) else "")
+                    + f"), waiting {delay:.0f} s"
                 )
                 time.sleep(delay)
                 waited += delay
