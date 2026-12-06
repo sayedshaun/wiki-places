@@ -1,4 +1,4 @@
-# Shortcuts for working on wiki-places. `make` (or `make help`) lists them.
+# Shortcuts for working on WikiPlaces. `make` (or `make help`) lists them.
 # Python 3.11+, standard library only; ruff and pre-commit run through uvx when they
 # are not installed.
 

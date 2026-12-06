@@ -31,7 +31,7 @@ def user_agent() -> str:
             "Set WIKI_PLACES_CONTACT to a URL or e-mail where Wikimedia can reach "
             "you (their User-Agent policy)."
         )
-    return f"wiki-places/1.0 (monthly places snapshot; {contact})"
+    return f"wikiplaces/1.0 (monthly places snapshot; {contact})"
 
 
 WIKIDATA = "https://www.wikidata.org/w/api.php"

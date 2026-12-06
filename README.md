@@ -1,13 +1,13 @@
 <div align="center">
 
-# 🗺️ wiki-places
+# 🗺️ WikiPlaces
 
 **Places worth visiting in every country, from Wikipedia and Wikidata, as free JSON files. Rebuilt every month.**
 
 Temples, mosques and churches · forts, palaces and museums · national parks, waterfalls, lakes and beaches · and more
 
-[![Monthly build](https://github.com/sayedshaun/wiki-places/actions/workflows/monthly.yml/badge.svg)](https://github.com/sayedshaun/wiki-places/actions/workflows/monthly.yml)
-[![Latest release](https://img.shields.io/github/v/release/sayedshaun/wiki-places?label=snapshot&color=0a7d6f)](https://github.com/sayedshaun/wiki-places/releases/latest)
+[![Monthly build](https://github.com/sayedshaun/wikiplaces/actions/workflows/monthly.yml/badge.svg)](https://github.com/sayedshaun/wikiplaces/actions/workflows/monthly.yml)
+[![Latest release](https://img.shields.io/github/v/release/sayedshaun/wikiplaces?label=snapshot&color=0a7d6f)](https://github.com/sayedshaun/wikiplaces/releases/latest)
 [![Code: MIT](https://img.shields.io/badge/code-MIT-blue)](LICENSE)
 [![Data: CC BY-SA 4.0](https://img.shields.io/badge/data-CC%20BY--SA%204.0-orange)](DATA_LICENSE.md)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab)
@@ -31,7 +31,7 @@ For **227 countries and territories**, one file of places each, where every plac
 | 🖼️ **Photo** | A link to its lead photo on Wikimedia Commons, with author and licence |
 | ⭐ **Popularity** | 2 to 5, ranked within the country, so you can show what matters first |
 
-**Why not just query Wikipedia?** Its search caps each category and skips pages without coordinates. wiki-places reads **whole
+**Why not just query Wikipedia?** Its search caps each category and skips pages without coordinates. WikiPlaces reads **whole
 categories** in English *and* the country's own languages (Bangla for Bangladesh, Japanese for Japan, …). It fills missing
 coordinates from Wikidata, keeps only places inside the country, and drops pages that aren't places to visit. You get the result as
 one file, with nothing to set up and no API key.
@@ -40,14 +40,14 @@ one file, with nothing to set up and no API key.
 
 ## 📦 Get the data
 
-Every month is a [GitHub Release](https://github.com/sayedshaun/wiki-places/releases). Use `latest` to always get the newest
+Every month is a [GitHub Release](https://github.com/sayedshaun/wikiplaces/releases). Use `latest` to always get the newest
 complete one:
 
 ```
-https://github.com/sayedshaun/wiki-places/releases/latest/download/index.json            every country in the release
-https://github.com/sayedshaun/wiki-places/releases/latest/download/<cc>-version.json     when a country was built
-https://github.com/sayedshaun/wiki-places/releases/latest/download/<cc>-places.json      its places
-https://github.com/sayedshaun/wiki-places/releases/latest/download/<cc>-place_images.json their photos
+https://github.com/sayedshaun/wikiplaces/releases/latest/download/index.json            every country in the release
+https://github.com/sayedshaun/wikiplaces/releases/latest/download/<cc>-version.json     when a country was built
+https://github.com/sayedshaun/wikiplaces/releases/latest/download/<cc>-places.json      its places
+https://github.com/sayedshaun/wikiplaces/releases/latest/download/<cc>-place_images.json their photos
 ```
 
 `<cc>` is the two-letter country code in lower case: `bd`, `jp`, `fr`, `us`, …
@@ -58,11 +58,11 @@ https://github.com/sayedshaun/wiki-places/releases/latest/download/<cc>-place_im
 
 ```bash
 # one country
-gh release download -R sayedshaun/wiki-places \
+gh release download -R sayedshaun/wikiplaces \
   --pattern 'jp-*'
 
 # or with curl
-curl -LO https://github.com/sayedshaun/wiki-places/\
+curl -LO https://github.com/sayedshaun/wikiplaces/\
 releases/latest/download/jp-places.json
 ```
 
@@ -71,7 +71,7 @@ releases/latest/download/jp-places.json
 ```python
 import json, urllib.request
 
-URL = ("https://github.com/sayedshaun/wiki-places"
+URL = ("https://github.com/sayedshaun/wikiplaces"
        "/releases/latest/download/{}-places.json")
 
 places = json.load(urllib.request.urlopen(URL.format("jp")))
@@ -180,7 +180,7 @@ and the credits.
 
 Other open sources of places, and why this project exists alongside them. Check each project's current terms before you rely on it.
 
-| | Wikivoyage listings | OpenTripMap | Overture / Foursquare OS Places | OpenStreetMap | **wiki-places** |
+| | Wikivoyage listings | OpenTripMap | Overture / Foursquare OS Places | OpenStreetMap | **WikiPlaces** |
 |---|:---:|:---:|:---:|:---:|:---:|
 | Sights only, not shops and cafés | mostly | ✅ | ❌ mostly businesses | mixed | ✅ |
 | A description to show | short, uneven | ❌ | ❌ | ❌ | ✅ Wikipedia lead, with credit |
