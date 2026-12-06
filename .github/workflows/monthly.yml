@@ -27,6 +27,7 @@ on:
 
 permissions:
   contents: write # to publish the release
+  actions: write # to keep the daily schedule on (see "Keep the schedule on")
 
 concurrency:
   group: monthly-build
@@ -47,6 +48,10 @@ jobs:
       all: ${{ steps.plan.outputs.all }}
     steps:
       - uses: actions/checkout@v7
+      # GitHub turns off a public repository's scheduled workflows after 60 days without a commit. The run needs no commits, so
+      # each run turns its own schedule on again, which restarts those 60 days.
+      - name: Keep the schedule on
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/monthly.yml/enable" || echo "could not renew the schedule"
       - name: This month's release and what it still lacks
         id: plan
         env:
