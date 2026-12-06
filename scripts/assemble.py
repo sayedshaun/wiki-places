@@ -119,6 +119,8 @@ def select(
                 "lon": lon,
                 "coord_source": source,
                 "sites": info.get("sites", 0),
+                # Wikidata's photo, for a page whose own photo is missing or not free
+                "wd_image": (info.get("image") or "").replace(" ", "_"),
             }
         )
     return kept
@@ -170,6 +172,11 @@ def plain(text: str) -> str:
     ).strip()
 
 
+def usable(img: dict | None) -> bool:
+    """A photo is only shown with its licence, so one without a licence is left out."""
+    return bool(img and img.get("thumb") and img.get("license"))
+
+
 def build(
     kept: list[dict],
     types: list[dict],
@@ -180,7 +187,8 @@ def build(
     """
     The places file and the photo file. `area_of(lon, lat)` gives a point's (district,
     division) slugs; `summaries` and `images` are keyed by (language, page id) and
-    (language, file name).
+    (language, file name). A place whose page has no usable photo gets its Wikidata
+    photo, keyed by ("commons", file name).
     """
     tiers = popularity_tiers(kept)
     places: list[dict] = []
@@ -232,9 +240,20 @@ def build(
         }
         place["wikidata"] = r.get("qid") or ""
         places.append(place)
-        img = images.get((r["wiki"], r["image"])) if r.get("image") else None
-        # a photo is only shown with its licence, so one without a licence is left out
-        if img and img.get("thumb") and img.get("license"):
+        img = next(
+            (
+                i
+                for i in (
+                    images.get((r["wiki"], r["image"])) if r.get("image") else None,
+                    images.get(("commons", r["wd_image"]))
+                    if r.get("wd_image")
+                    else None,
+                )
+                if usable(i)
+            ),
+            None,
+        )
+        if img:
             # without the tracking query Wikimedia adds to thumbnail links (?utm_…)
             large = img["thumb"].split("?", 1)[0]
             # Wikimedia makes a 500 px copy only of a photo wider than that; a small

@@ -238,6 +238,28 @@ class BuildTest(unittest.TestCase):
         _, photos = assemble.build(kept, TYPES, area_of, {}, images)
         self.assertEqual(photos, {})
 
+    def test_wikidata_photo_when_the_page_has_none_that_can_be_used(self):
+        wd = {"Q1": {"image": "Fort view.jpg"}, "Q2": {"image": "Other.jpg"}}
+        kept = select(
+            [
+                page(1, "Fort", qid="Q1", image="Poster.jpg"),  # non-free: not found
+                page(2, "Lake", qid="Q2", lon=90.6, image="Lake.jpg"),
+            ],
+            wd=wd,
+        )
+        images = {
+            ("en", "Lake.jpg"): {"thumb": "https://x/lake.jpg", "license": "CC BY"},
+            ("commons", "Fort_view.jpg"): {
+                "thumb": "https://x/fort.jpg",
+                "license": "CC BY-SA 4.0",
+            },
+            ("commons", "Other.jpg"): {"thumb": "https://x/o.jpg", "license": "CC0"},
+        }
+        _, photos = assemble.build(kept, TYPES, area_of, {}, images)
+        self.assertEqual(photos["wp-1"]["url"], "https://x/fort.jpg")
+        # the page's own photo comes first
+        self.assertEqual(photos["wp-2"]["url"], "https://x/lake.jpg")
+
     def test_popularity_counts_every_language_by_its_wikipedias(self):
         kept = select(
             [page(i, f"Place {i}", read=float(i)) for i in range(1, 40)]

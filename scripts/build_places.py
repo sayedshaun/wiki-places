@@ -6,8 +6,9 @@ Wikidata, into out/<cc>/:
 
   places-<hash>.json        the places, with each page's lead text and its CC BY-SA
                             source
-  place_images-<hash>.json  each place's lead photo: links to Wikimedia's image
-                            servers, with author and licence (no photo is copied)
+  place_images-<hash>.json  each place's lead photo (else its Wikidata photo): links
+                            to Wikimedia's image servers, with author and licence
+                            (no photo is copied)
   version.json              which files are current, when they were built and how
                             many places they hold
 
@@ -188,6 +189,19 @@ def build_country(code: str, args, w: wiki.Wiki) -> dict | None:
                 ).items()
             }
         )
+
+    # Wikidata's photo for each place whose page has no photo that can be used: the
+    # page has none, or only a non-free one kept on that Wikipedia. It is a file on
+    # Wikimedia Commons, so any Wikipedia's API can describe it.
+    need = [
+        r["wd_image"]
+        for r in kept
+        if r.get("wd_image")
+        and not assemble.usable(images.get((r["wiki"], r.get("image"))))
+    ]
+    images.update(
+        {("commons", f): v for f, v in wiki.image_info(w, "en", need).items()}
+    )
 
     def area_of(lon: float, lat: float) -> tuple[str, str]:
         d = areas.district_of(lon, lat)

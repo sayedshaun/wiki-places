@@ -97,6 +97,25 @@ class WikidataTest(unittest.TestCase):
         self.assertEqual(
             (got["Q42"]["label"], got["Q42"]["sites"]), ("Douglas Adams", 2)
         )
+        self.assertIsNone(got["Q42"]["image"])
+
+    def test_photo_is_the_preferred_one_never_a_deprecated_one(self):
+        def p18(name, rank="normal"):
+            return {"mainsnak": {"datavalue": {"value": name}}, "rank": rank}
+
+        def photo(claims):
+            entity = {"claims": {"P18": claims}}
+            with (
+                mock.patch(
+                    "urllib.request.urlopen", answers({"entities": {"Q1": entity}})
+                ),
+                mock.patch("time.sleep"),
+            ):
+                got = wiki.wikidata(wiki.Wiki(log=lambda _: None), ["Q1"])
+            return got["Q1"]["image"]
+
+        self.assertEqual(photo([p18("Old.jpg", "deprecated"), p18("A.jpg")]), "A.jpg")
+        self.assertEqual(photo([p18("A.jpg"), p18("B.jpg", "preferred")]), "B.jpg")
 
 
 if __name__ == "__main__":

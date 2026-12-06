@@ -324,10 +324,24 @@ NOT_WIKIPEDIA = {
 }
 
 
+def best_value(entity: dict, prop: str):
+    """A property's preferred value, else its first that is not deprecated."""
+    first = None
+    for claim in (entity.get("claims") or {}).get(prop, []):
+        v = ((claim.get("mainsnak") or {}).get("datavalue") or {}).get("value")
+        if v is None or claim.get("rank") == "deprecated":
+            continue
+        if claim.get("rank") == "preferred":
+            return v
+        first = first if first is not None else v
+    return first
+
+
 def wikidata(w: Wiki, qids: list[str]) -> dict[str, dict]:
     """
-    English label and description, coordinates (P625) and the number of Wikipedias with
-    a page on it, of each Wikidata item.
+    English label and description, coordinates (P625), photo (P18, a file name on
+    Wikimedia Commons) and the number of Wikipedias with a page on it, of each Wikidata
+    item.
     """
     out: dict[str, dict] = {}
     for batch in chunks(sorted(set(qids)), 50):
@@ -360,6 +374,7 @@ def wikidata(w: Wiki, qids: list[str]) -> dict[str, dict]:
                     "value"
                 ),
                 "coord": coord,
+                "image": best_value(e, "P18"),
                 "sites": sum(
                     1
                     for site in e.get("sitelinks") or {}
