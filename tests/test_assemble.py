@@ -3,6 +3,7 @@ Tests of the snapshot's pure parts (no network):  python3 -I -m unittest discove
 tests
 """
 
+import json
 import pathlib
 import sys
 import unittest
@@ -11,6 +12,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "scripts
 
 import assemble
 from geo import Territory
+
+FILTERS = pathlib.Path(__file__).resolve().parent.parent / "config" / "filters.json"
 
 # a square of land, 1 degree a side, at 90..91 E, 23..24 N
 LAND = Territory(
@@ -290,6 +293,16 @@ class BuildTest(unittest.TestCase):
             ("Walk.webm", False),
             ("Mapleton_lake.jpg", True),  # whole words only
             ("Map_of_Sylhet.jpg", False),
+        ]:
+            self.assertEqual(assemble.is_photo(name, words), ok, name)
+
+    def test_the_real_word_list_keeps_rock_reliefs_and_drops_relief_maps(self):
+        words = json.loads(FILTERS.read_text())["not_a_photo"]
+        for name, ok in [
+            ("Ardashir_i's_relief_at_Firuzabad,_Fars,_Iran.JPG", True),
+            ("Iran_relief_location_map.jpg", False),
+            ("Finland_physical_map.svg", False),
+            ("Finland_Kymenlaakso_Region.svg", False),
         ]:
             self.assertEqual(assemble.is_photo(name, words), ok, name)
 
