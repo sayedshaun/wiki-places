@@ -339,9 +339,9 @@ def best_value(entity: dict, prop: str):
 
 def wikidata(w: Wiki, qids: list[str]) -> dict[str, dict]:
     """
-    English label and description, coordinates (P625), photo (P18, a file name on
-    Wikimedia Commons) and the number of Wikipedias with a page on it, of each Wikidata
-    item.
+    English label and description, coordinates (P625), photos (P18, else inside or at
+    night: file names on Wikimedia Commons) and how many Wikipedias have a page on it,
+    of each Wikidata item.
     """
     out: dict[str, dict] = {}
     for batch in chunks(sorted(set(qids)), 50):
@@ -375,6 +375,10 @@ def wikidata(w: Wiki, qids: list[str]) -> dict[str, dict]:
                 ),
                 "coord": coord,
                 "image": best_value(e, "P18"),
+                # last-resort photos: inside (P5775), at night (P3451)
+                "views": [
+                    v for v in (best_value(e, "P5775"), best_value(e, "P3451")) if v
+                ],
                 "sites": sum(
                     1
                     for site in e.get("sitelinks") or {}

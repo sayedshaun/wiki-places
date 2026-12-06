@@ -8,6 +8,7 @@ whoever shows the text must show that credit with its CC BY-SA licence.
 
 import html
 import re
+from collections import Counter
 
 from geo import Territory
 
@@ -119,8 +120,9 @@ def select(
                 "lon": lon,
                 "coord_source": source,
                 "sites": info.get("sites", 0),
-                # Wikidata's photo, for a page whose own photo is missing or not free
-                "wd_image": (info.get("image") or "").replace(" ", "_"),
+                # Wikidata's photos, for a page whose own photo is missing or not free
+                "wd_image": commons_name(info.get("image")),
+                "wd_views": [commons_name(v) for v in info.get("views", [])],
             }
         )
     return kept
@@ -172,6 +174,37 @@ def plain(text: str) -> str:
     ).strip()
 
 
+def commons_name(name: str | None) -> str:
+    """A file name as Wikipedia's pages give it: underscores, no "File:"."""
+    return (name or "").removeprefix("File:").replace(" ", "_")
+
+
+def photo_choices(r: dict) -> list[str]:
+    """
+    Where a place whose page has no usable photo looks next, in order: Wikidata's
+    photo, then its photo of the place's inside or at night.
+    """
+    files = [r.get("wd_image"), *r.get("wd_views", [])]
+    return list(dict.fromkeys(f for f in files if f))
+
+
+PHOTO_TYPES = (".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff")
+# a picture used for this many places of a country is a general one (a map of the
+# country, a symbol), not a photo of any of them
+SHARED = 3
+
+
+def is_photo(name: str, not_a_photo: list[str]) -> bool:
+    """A photo file, not a drawing, video, map, flag or logo (by words in its name)."""
+    low = name.lower().replace("_", " ")
+    if not low.endswith(PHOTO_TYPES):
+        return False
+    return not any(
+        re.search(r"(^|[^a-z])" + re.escape(w.replace("_", " ")) + r"($|[^a-z])", low)
+        for w in not_a_photo
+    )
+
+
 def usable(img: dict | None) -> bool:
     """A photo is only shown with its licence, so one without a licence is left out."""
     return bool(img and img.get("thumb") and img.get("license"))
@@ -183,13 +216,28 @@ def build(
     area_of,
     summaries: dict,
     images: dict,
+    not_a_photo: list[str] = (),
 ) -> tuple[list[dict], dict]:
     """
     The places file and the photo file. `area_of(lon, lat)` gives a point's (district,
     division) slugs; `summaries` and `images` are keyed by (language, page id) and
-    (language, file name). A place whose page has no usable photo gets its Wikidata
-    photo, keyed by ("commons", file name).
+    (language, file name). A place's photo is its page's, else the first of its
+    `more_photos` (keyed by ("commons", file name)) that has a licence and is a photo:
+    not a map, flag or logo (`not_a_photo`), nor a picture shared by SHARED places.
     """
+    choices: dict[str, list[tuple[str, dict]]] = {}
+    for r in kept:
+        keys = [(r["wiki"], r.get("image"))] + [
+            ("commons", f) for f in r.get("more_photos", [])
+        ]
+        choices[r["id"]] = [
+            (key[1], images[key])
+            for key in keys
+            if key[1]
+            and usable(images.get(key))
+            and is_photo(key[1], list(not_a_photo))
+        ]
+    uses = Counter(n for c in choices.values() for n in {name for name, _ in c})
     tiers = popularity_tiers(kept)
     places: list[dict] = []
     photos: dict[str, dict] = {}
@@ -240,19 +288,7 @@ def build(
         }
         place["wikidata"] = r.get("qid") or ""
         places.append(place)
-        img = next(
-            (
-                i
-                for i in (
-                    images.get((r["wiki"], r["image"])) if r.get("image") else None,
-                    images.get(("commons", r["wd_image"]))
-                    if r.get("wd_image")
-                    else None,
-                )
-                if usable(i)
-            ),
-            None,
-        )
+        img = next((i for name, i in choices[r["id"]] if uses[name] < SHARED), None)
         if img:
             # without the tracking query Wikimedia adds to thumbnail links (?utm_…)
             large = img["thumb"].split("?", 1)[0]

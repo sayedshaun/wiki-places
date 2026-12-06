@@ -247,6 +247,8 @@ class BuildTest(unittest.TestCase):
             ],
             wd=wd,
         )
+        for r in kept:
+            r["more_photos"] = assemble.photo_choices(r)
         images = {
             ("en", "Lake.jpg"): {"thumb": "https://x/lake.jpg", "license": "CC BY"},
             ("commons", "Fort_view.jpg"): {
@@ -259,6 +261,51 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(photos["wp-1"]["url"], "https://x/fort.jpg")
         # the page's own photo comes first
         self.assertEqual(photos["wp-2"]["url"], "https://x/lake.jpg")
+
+    def test_photo_choices_in_order(self):
+        (r,) = select(
+            [page(1, "Fort", qid="Q1")],
+            wd={"Q1": {"image": "File:A b.jpg", "views": ["Inside.jpg", "A_b.jpg"]}},
+        )
+        self.assertEqual(assemble.photo_choices(r), ["A_b.jpg", "Inside.jpg"])
+        # the first of them with a licence is the one shown
+        r["more_photos"] = assemble.photo_choices(r)
+        images = {
+            ("commons", "A_b.jpg"): {"thumb": "https://x/a.jpg", "license": ""},
+            ("commons", "Inside.jpg"): {"thumb": "https://x/i.jpg", "license": "CC0"},
+        }
+        _, photos = assemble.build([r], TYPES, area_of, {}, images)
+        self.assertEqual(photos["wp-1"]["url"], "https://x/i.jpg")
+
+    def test_maps_drawings_and_logos_are_not_photos(self):
+        words = ["map", "flag", "coat of arms", "location"]
+        for name, ok in [
+            ("Sajek_view.jpg", True),
+            ("Lalbagh Fort 2.JPG", True),
+            ("Bangladesh_adm_location_map.svg", False),
+            ("Nigeria_relief_location_map.jpg", False),
+            ("Flag_of_Lebanon.png", False),
+            ("Coat_of_arms_of_Dhaka.png", False),
+            ("Om.svg", False),
+            ("Walk.webm", False),
+            ("Mapleton_lake.jpg", True),  # whole words only
+            ("Map_of_Sylhet.jpg", False),
+        ]:
+            self.assertEqual(assemble.is_photo(name, words), ok, name)
+
+    def test_a_picture_shared_by_many_places_is_left_out(self):
+        kept = select(
+            [page(i, f"Place {i}", lon=90.5 + i / 100) for i in range(1, 5)]
+            + [page(9, "Fort", lon=90.7, image="Fort.jpg")]
+        )
+        for r in kept[:4]:
+            r["image"] = "Country.jpg"
+        images = {
+            ("en", "Country.jpg"): {"thumb": "https://x/c.jpg", "license": "CC0"},
+            ("en", "Fort.jpg"): {"thumb": "https://x/f.jpg", "license": "CC0"},
+        }
+        _, photos = assemble.build(kept, TYPES, area_of, {}, images)
+        self.assertEqual(list(photos), ["wp-9"])
 
     def test_popularity_counts_every_language_by_its_wikipedias(self):
         kept = select(

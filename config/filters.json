@@ -53,5 +53,26 @@
   "human settlement",
   "district in",
   "sub-district"
+ ],
+ "about_not_a_photo": "Words in a file name that mark a picture as something other than a photo of the place (a map, a flag, a logo), matched as whole words. Drawings (.svg) and videos are never used.",
+ "not_a_photo": [
+  "map",
+  "karte",
+  "carte",
+  "mapa",
+  "locator",
+  "location",
+  "relief",
+  "flag",
+  "coat of arms",
+  "coat_of_arms",
+  "wappen",
+  "logo",
+  "emblem",
+  "seal of",
+  "seal_of",
+  "symbol",
+  "diagram",
+  "icon"
  ]
 }

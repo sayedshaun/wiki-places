@@ -6,7 +6,7 @@ Wikidata, into out/<cc>/:
 
   places-<hash>.json        the places, with each page's lead text and its CC BY-SA
                             source
-  place_images-<hash>.json  each place's lead photo (else its Wikidata photo): links
+  place_images-<hash>.json  each place's photo (its page's, else Wikidata's): links
                             to Wikimedia's image servers, with author and licence
                             (no photo is copied)
   version.json              which files are current, when they were built and how
@@ -190,15 +190,17 @@ def build_country(code: str, args, w: wiki.Wiki) -> dict | None:
             }
         )
 
-    # Wikidata's photo for each place whose page has no photo that can be used: the
-    # page has none, or only a non-free one kept on that Wikipedia. It is a file on
-    # Wikimedia Commons, so any Wikipedia's API can describe it.
-    need = [
-        r["wd_image"]
-        for r in kept
-        if r.get("wd_image")
-        and not assemble.usable(images.get((r["wiki"], r.get("image"))))
+    # A place whose page has no photo that can be used (none, or only a non-free one
+    # kept on that Wikipedia) gets Wikidata's photo, else its photo of the place's
+    # inside or at night: files on Wikimedia Commons, so any Wikipedia's API describes
+    # them. (The lead photo of its page in another language was tried: it was mostly a
+    # map, and sometimes of another place.)
+    lacking = [
+        r for r in kept if not assemble.usable(images.get((r["wiki"], r.get("image"))))
     ]
+    for r in lacking:
+        r["more_photos"] = assemble.photo_choices(r)
+    need = [f for r in lacking for f in r["more_photos"]]
     images.update(
         {("commons", f): v for f, v in wiki.image_info(w, "en", need).items()}
     )
@@ -207,7 +209,10 @@ def build_country(code: str, args, w: wiki.Wiki) -> dict | None:
         d = areas.district_of(lon, lat)
         return d.slug, d.division
 
-    places, photos = assemble.build(kept, types, area_of, summaries, images)
+    not_a_photo = json.loads(FILTERS.read_text())["not_a_photo"]
+    places, photos = assemble.build(
+        kept, types, area_of, summaries, images, not_a_photo
+    )
 
     out = pathlib.Path(args.out) / cc
     out.mkdir(parents=True, exist_ok=True)
