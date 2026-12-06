@@ -117,6 +117,27 @@ class WikidataTest(unittest.TestCase):
         self.assertEqual(photo([p18("Old.jpg", "deprecated"), p18("A.jpg")]), "A.jpg")
         self.assertEqual(photo([p18("A.jpg"), p18("B.jpg", "preferred")]), "B.jpg")
 
+    def test_countries_as_two_letter_codes(self):
+        def p17(qid, rank="normal"):
+            return {"mainsnak": {"datavalue": {"value": {"id": qid}}}, "rank": rank}
+
+        def p297(code):
+            return {"claims": {"P297": [{"mainsnak": {"datavalue": {"value": code}}}]}}
+
+        place = {"claims": {"P17": [p17("Q43"), p17("Q902", "deprecated")]}}
+        with (
+            mock.patch(
+                "urllib.request.urlopen",
+                answers(
+                    {"entities": {"Q1": place}},
+                    {"entities": {"Q43": p297("tr")}},
+                ),
+            ),
+            mock.patch("time.sleep"),
+        ):
+            got = wiki.wikidata(wiki.Wiki(log=lambda _: None), ["Q1"])
+        self.assertEqual(got["Q1"]["countries"], ["TR"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -10,15 +10,17 @@ import html
 import re
 from collections import Counter
 
-from geo import Territory
+from geo import Territory, haversine_km
 
 TEXT_LICENSE = {
     "name": "CC BY-SA 4.0",
     "url": "https://creativecommons.org/licenses/by-sa/4.0/",
 }
 
-# how far from the country's land a place without a country tag may lie
+# how far from the country's land a place may lie (the outlines are simplified)
 NEAR_KM = 10.0
+# how far apart Wikipedia's and Wikidata's points may be before one of them is wrong
+DISAGREE_KM = 25.0
 
 
 def place_id(r: dict) -> str:
@@ -30,19 +32,79 @@ def place_id(r: dict) -> str:
 
 
 def belongs(
-    code: str | None, lon: float, lat: float, country: str, territory: Territory | None
+    code: str | None,
+    lon: float,
+    lat: float,
+    country: str,
+    territory: Territory | None,
+    countries: list[str] = (),
 ) -> bool:
     """
-    Wikipedia's own country tag is trusted when it is this country's; a neighbour's tag
-    needs the point on the land.
+    A point on the land (or near it) belongs. Off the land, a page whose coordinates
+    Wikipedia tags with this country belongs too (the outlines leave out overseas
+    parts: Réunion, Svalbard), unless Wikidata says it lies in other countries only (a
+    street in Ankara named after a Bangladeshi, wrongly tagged BD). A neighbour's tag
+    needs the point on the land itself.
     """
     if territory is None:
         return True
-    if code and code.lower() == country.lower():
-        return True
-    if code:
+    if code and code.lower() != country.lower():
         return territory.contains(lon, lat)
-    return territory.within(lon, lat, NEAR_KM)
+    if territory.within(lon, lat, NEAR_KM):
+        return True
+    return bool(code) and (not countries or country.upper() in countries)
+
+
+def point(lat, lon) -> tuple[float, float] | None:
+    """A usable point, or None: missing, out of range, or 0, 0 (a blank filled in)."""
+    if lat is None or lon is None or (lat == 0 and lon == 0):
+        return None
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return None
+    return (lat, lon)
+
+
+def rough(p: tuple[float, float]) -> bool:
+    """
+    Two decimals or fewer (24, 90; or 23.43, 90.24, which is often 23°43′, 90°24′
+    typed as decimals).
+    """
+    return all(round(x, 2) == x for x in p)
+
+
+def choose_point(
+    wp: tuple[float, float] | None,
+    wd: tuple[float, float] | None,
+    territory: Territory | None,
+) -> tuple[tuple[float, float] | None, str, float | None]:
+    """
+    Wikipedia's point, else Wikidata's. When both exist and lie more than DISAGREE_KM
+    apart, one of them is wrong (a dropped minus sign or digit, minutes typed as
+    decimals): the one on the land is kept; when neither is, the one nearer the land;
+    when both are, Wikidata's if Wikipedia's is rough and Wikidata's is not, else
+    Wikipedia's. Returns the point, its source and, when the doubt is left (both on the
+    land, both as precise), how far apart they are.
+    """
+    if not wp:
+        return wd, "wikidata", None
+    if not wd:
+        return wp, "wikipedia", None
+    apart = haversine_km(*wp, *wd)
+    if apart <= DISAGREE_KM:
+        return wp, "wikipedia", None
+    if territory is not None:
+        a = territory.within(wp[1], wp[0], NEAR_KM)
+        b = territory.within(wd[1], wd[0], NEAR_KM)
+        if a != b:
+            return (wp, "wikipedia", None) if a else (wd, "wikidata", None)
+        if not a:
+            nearer = territory.distance_km(wd[1], wd[0]) < territory.distance_km(
+                wp[1], wp[0]
+            )
+            return (wd, "wikidata", None) if nearer else (wp, "wikipedia", None)
+    if rough(wp) and not rough(wd):
+        return wd, "wikidata", None
+    return wp, "wikipedia", round(apart)
 
 
 def select(
@@ -58,9 +120,10 @@ def select(
     The pages that become places, in the order given (English pages first, then the
     local language's, each in the order of the types). A page found under several types
     keeps the first; a local page whose Wikidata item has an English page, or no English
-    name, is left out (the names are English). Coordinates come from Wikipedia, else
-    Wikidata, else the fixes file. A description is no sight when it holds one of
-    `not_a_sight` anywhere ("universit") or one of `whole_words` as a word.
+    name, is left out (the names are English). Coordinates come from the fixes file,
+    else Wikipedia or Wikidata (see choose_point). A description is no sight when it
+    holds one of `not_a_sight` anywhere ("universit") or one of `whole_words` as a
+    word.
     """
     words = [w.lower() for w in not_a_sight if w.strip()]
     whole = (
@@ -96,16 +159,21 @@ def select(
             or (whole and whole.search(desc.lower()))
         ):
             continue
-        lat, lon, source = r.get("lat"), r.get("lon"), "wikipedia"
-        if lat is None and info.get("coord"):
-            (lat, lon), source = info["coord"], "wikidata"
+        wd_point = point(*info["coord"]) if info.get("coord") else None
+        chosen, source, apart = choose_point(
+            point(r.get("lat"), r.get("lon")), wd_point, territory
+        )
         fixed = moved.get(rid) or (moved.get(q) if q else None)
         if fixed:
-            (lon, lat), source = fixed, "fixed"
-        if lat is None or lon is None:
+            chosen, source, apart = (fixed[1], fixed[0]), "fixed", None
+        if not chosen:
             continue
-        code = r.get("coord_country") if source == "wikipedia" else None
-        if source != "fixed" and not belongs(code, lon, lat, country, territory):
+        lat, lon = chosen
+        # the tag is about the page, so it counts whichever point is kept
+        code = r.get("coord_country")
+        if source != "fixed" and not belongs(
+            code, lon, lat, country, territory, info.get("countries") or []
+        ):
             continue
         ids.add(rid)
         if q:
@@ -119,6 +187,9 @@ def select(
                 "lat": lat,
                 "lon": lon,
                 "coord_source": source,
+                # km between Wikipedia's and Wikidata's points when neither could be
+                # ruled out: for the build log, to fix by hand
+                "coord_doubt": apart,
                 "sites": info.get("sites", 0),
                 # Wikidata's photos, for a page whose own photo is missing or not free
                 "wd_image": commons_name(info.get("image")),

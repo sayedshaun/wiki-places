@@ -340,10 +340,11 @@ def best_value(entity: dict, prop: str):
 def wikidata(w: Wiki, qids: list[str]) -> dict[str, dict]:
     """
     English label and description, coordinates (P625), photos (P18, else inside or at
-    night: file names on Wikimedia Commons) and how many Wikipedias have a page on it,
-    of each Wikidata item.
+    night: file names on Wikimedia Commons), the countries it is in (P17, as two-letter
+    codes) and how many Wikipedias have a page on it, of each Wikidata item.
     """
     out: dict[str, dict] = {}
+    in_country: dict[str, list[str]] = {}
     for batch in chunks(sorted(set(qids)), 50):
         d = w.get(
             WIKIDATA,
@@ -364,6 +365,18 @@ def wikidata(w: Wiki, qids: list[str]) -> dict[str, dict]:
                     coord = (v["latitude"], v["longitude"])
                     if claim.get("rank") == "preferred":
                         break
+            in_country[qid] = [
+                v["id"]
+                for claim in (e.get("claims") or {}).get("P17", [])
+                if claim.get("rank") != "deprecated"
+                and isinstance(
+                    v := ((claim.get("mainsnak") or {}).get("datavalue") or {}).get(
+                        "value"
+                    ),
+                    dict,
+                )
+                and v.get("id")
+            ]
             out[qid] = {
                 "label": (
                     (e.get("labels") or {}).get("en")
@@ -385,6 +398,21 @@ def wikidata(w: Wiki, qids: list[str]) -> dict[str, dict]:
                     if site.endswith("wiki") and site not in NOT_WIKIPEDIA
                 ),
             }
+    codes = country_codes(w, sorted({c for cs in in_country.values() for c in cs}))
+    for qid, cs in in_country.items():
+        out[qid]["countries"] = sorted({codes[c] for c in cs if c in codes})
+    return out
+
+
+def country_codes(w: Wiki, qids: list[str]) -> dict[str, str]:
+    """Each country item's two-letter code (P297), upper case."""
+    out: dict[str, str] = {}
+    for batch in chunks(qids, 50):
+        d = w.get(WIKIDATA, action="wbgetentities", ids="|".join(batch), props="claims")
+        for qid, e in (d.get("entities") or {}).items():
+            code = best_value(e, "P297")
+            if isinstance(code, str):
+                out[qid] = code.upper()
     return out
 
 

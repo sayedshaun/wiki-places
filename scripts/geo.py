@@ -74,6 +74,21 @@ class Territory:
                         return True
         return False
 
+    def distance_km(self, lon: float, lat: float) -> float:
+        """How far the point is from the land: 0 on it, else to the nearest outline."""
+        if self.contains(lon, lat):
+            return 0.0
+        kx = KM_PER_DEGREE * max(math.cos(math.radians(lat)), 0.01)
+        return min(
+            (
+                _segment_km(lon, lat, ax, ay, bx, by, kx)
+                for poly in self.polygons
+                for ring in poly
+                for (ax, ay), (bx, by) in itertools.pairwise(ring)
+            ),
+            default=math.inf,
+        )
+
 
 def _inside(poly, x: float, y: float) -> bool:
     """Even-odd rule over all rings, so a hole is outside."""
