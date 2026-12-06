@@ -416,6 +416,32 @@ def country_codes(w: Wiki, qids: list[str]) -> dict[str, str]:
     return out
 
 
+def sovereigns(w: Wiki, code: str) -> list[str]:
+    """
+    The country's code and the codes of the states it belongs to (P17 of the item with
+    this ISO code, P297): ["RE", "FR"] for Réunion, ["BD"] for Bangladesh. Wikidata
+    places a territory's sights in its sovereign state.
+    """
+    d = w.get(
+        WIKIDATA,
+        action="query",
+        list="search",
+        srsearch=f"haswbstatement:P297={code.upper()}",
+        srlimit=5,
+    )
+    items = [r["title"] for r in (d.get("query") or {}).get("search", [])]
+    states: set[str] = set()
+    if items:
+        e = w.get(WIKIDATA, action="wbgetentities", ids="|".join(items), props="claims")
+        for entity in (e.get("entities") or {}).values():
+            for claim in (entity.get("claims") or {}).get("P17", []):
+                v = ((claim.get("mainsnak") or {}).get("datavalue") or {}).get("value")
+                if claim.get("rank") != "deprecated" and isinstance(v, dict):
+                    states.add(v["id"])
+    codes = set(country_codes(w, sorted(states)).values()) if states else set()
+    return [code.upper(), *sorted(codes - {code.upper()})]
+
+
 def local_categories(w: Wiki, lang: str, en_titles: list[str]) -> dict[str, str]:
     """
     The same categories on another language's Wikipedia, found through Wikidata's links

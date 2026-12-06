@@ -121,6 +121,31 @@ class SelectTest(unittest.TestCase):
         # on the land, Wikidata's country does not matter
         self.assertEqual([r["name"] for r in kept], ["Overseas part", "Street at home"])
 
+    def test_wikidata_country_is_not_asked_near_the_land_or_of_the_sovereign(self):
+        kept = assemble.select(
+            [
+                # about 50 km off: an island the outline leaves out, or a disputed
+                # border, kept as before whatever Wikidata says
+                page(1, "Island near by", lon=91.5, code="BD", qid="Q1"),
+                # far off, and Wikidata places it in the state the country belongs to
+                page(2, "Far, in the sovereign", lon=95.0, code="BD", qid="Q2"),
+                page(3, "Far, elsewhere", lon=95.0, code="BD", qid="Q3"),
+            ],
+            "BD",
+            [],
+            LAND,
+            {
+                "Q1": {"countries": ["TR"]},
+                "Q2": {"countries": ["FR"]},
+                "Q3": {"countries": ["TR"]},
+            },
+            {},
+            ours=["BD", "FR"],
+        )
+        self.assertEqual(
+            [r["name"] for r in kept], ["Island near by", "Far, in the sovereign"]
+        )
+
     def test_no_point_at_zero_zero(self):
         kept = select(
             [
@@ -145,6 +170,8 @@ class SelectTest(unittest.TestCase):
                 page(3, "Minutes", lat=23.43, lon=90.24, qid="Q3"),
                 # both on the land and both precise: Wikipedia's, with the doubt kept
                 page(4, "Unsure", lat=23.1234, lon=90.1234, qid="Q4"),
+                # only imprecise, not a typo (read as minutes it is no nearer): doubt
+                page(6, "Imprecise", lat=23.2, lon=90.2, qid="Q6"),
                 # close enough: Wikipedia's, no doubt
                 page(5, "Close", lat=23.5, lon=90.5, qid="Q5"),
             ],
@@ -154,6 +181,7 @@ class SelectTest(unittest.TestCase):
                 "Q3": {"coord": (23.7294, 90.4122)},
                 "Q4": {"coord": (23.8765, 90.8765)},
                 "Q5": {"coord": (23.55, 90.55)},
+                "Q6": {"coord": (23.7, 90.7)},
             },
         )
         self.assertEqual(
@@ -163,9 +191,19 @@ class SelectTest(unittest.TestCase):
                 ("Wrong sign", 23.4, "wikipedia", None),
                 ("Minutes", 23.7294, "wikidata", None),
                 ("Unsure", 23.1234, "wikipedia", 114),
+                ("Imprecise", 23.2, "wikipedia", 75),
                 ("Close", 23.5, "wikipedia", None),
             ],
         )
+
+    def test_minutes_typed_as_decimals(self):
+        self.assertAlmostEqual(assemble.as_minutes(23.43), 23.716667, places=5)
+        self.assertAlmostEqual(assemble.as_minutes(-4.3), -4.5, places=5)
+        self.assertIsNone(assemble.as_minutes(23.75))  # no 75th minute
+        self.assertIsNone(assemble.as_minutes(23.4567))
+        self.assertTrue(assemble.misread((24.0, 90.0), (23.81, 90.35)))
+        self.assertTrue(assemble.misread((23.43, 90.24), (23.7294, 90.4122)))
+        self.assertFalse(assemble.misread((23.2, 90.2), (23.7, 90.7)))
 
     def test_neither_on_the_land_keeps_the_nearer(self):
         kept = select(

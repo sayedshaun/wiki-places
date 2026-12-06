@@ -49,6 +49,8 @@ COUNTRIES = HERE / "config/countries.json"
 PLACE_TYPES = HERE / "config/place_types.json"
 FILTERS = HERE / "config/filters.json"
 FORMAT = 1
+# how many coordinates to check a build prints (the furthest apart)
+SHOW_DOUBTS = 20
 
 
 def settings(code: str) -> dict:
@@ -156,9 +158,12 @@ def build_country(code: str, args, w: wiki.Wiki) -> dict | None:
     # only in another language, and how many Wikipedias have a page on each place (to
     # rank them)
     wd = wiki.wikidata(w, [r["qid"] for r in records if r.get("qid")])
+    # this country and the states it belongs to: Wikidata places Réunion's sights in
+    # France
+    ours = wiki.sovereigns(w, code)
     kept = assemble.cap(
         assemble.select(
-            records, code, not_a_sight, areas.territory, wd, fixes, whole_words
+            records, code, not_a_sight, areas.territory, wd, fixes, whole_words, ours
         ),
         types,
     )
@@ -167,13 +172,18 @@ def build_country(code: str, args, w: wiki.Wiki) -> dict | None:
         f"{len({(r['wiki'], r['pageid']) for r in records})} pages"
     )
     # Wikipedia and Wikidata disagree and nothing ruled either out: fix by hand in
-    # fixes/<cc>.json (or on Wikipedia or Wikidata)
-    for r in sorted(kept, key=lambda r: -(r["coord_doubt"] or 0)):
-        if r["coord_doubt"]:
-            print(
-                f"  check coordinates: {r['id']} {r['name']} ({r['lat']}, {r['lon']}),"
-                f" Wikidata's {r['coord_doubt']} km away"
-            )
+    # fixes/<cc>.json (or on Wikipedia or Wikidata). The furthest apart first, and only
+    # a few: large areas (forests, plains) often differ by tens of km and are fine.
+    doubts = sorted(
+        (r for r in kept if r["coord_doubt"]), key=lambda r: -r["coord_doubt"]
+    )
+    if doubts:
+        print(f"{code} coordinates to check: {len(doubts)}, the furthest apart:")
+    for r in doubts[:SHOW_DOUBTS]:
+        print(
+            f"  {r['id']} {r['name']} ({r['lat']}, {r['lon']}), Wikidata's"
+            f" {r['coord_doubt']} km away"
+        )
     if not kept:
         return None
 
