@@ -9,6 +9,7 @@ whoever shows the text must show that credit with its CC BY-SA licence.
 import html
 import re
 from collections import Counter
+from collections.abc import Sequence
 
 from geo import Territory, haversine_km
 
@@ -19,8 +20,13 @@ TEXT_LICENSE = {
 
 # how far from the country's land a place may lie (the outlines are simplified)
 NEAR_KM = 10.0
+# how far off the land a page tagged with this country is kept whatever Wikidata says
+# (islands the simplified outlines leave out, disputed borders)
+FAR_KM = 100.0
 # how far apart Wikipedia's and Wikidata's points may be before one of them is wrong
 DISAGREE_KM = 25.0
+# how near Wikidata's point a misread Wikipedia point must land, read the right way
+MISREAD_KM = 5.0
 
 
 def place_id(r: dict) -> str:
@@ -37,14 +43,17 @@ def belongs(
     lat: float,
     country: str,
     territory: Territory | None,
-    countries: list[str] = (),
+    countries: Sequence[str] = (),
+    ours: Sequence[str] = (),
 ) -> bool:
     """
     A point on the land (or near it) belongs. Off the land, a page whose coordinates
-    Wikipedia tags with this country belongs too (the outlines leave out overseas
-    parts: Réunion, Svalbard), unless Wikidata says it lies in other countries only (a
-    street in Ankara named after a Bangladeshi, wrongly tagged BD). A neighbour's tag
-    needs the point on the land itself.
+    Wikipedia tags with this country belongs too (the outlines leave out islands and
+    overseas parts: Réunion, Svalbard). Further than FAR_KM off, Wikidata must not
+    place it in other countries only (a street in Ankara named after a Bangladeshi,
+    wrongly tagged BD); `ours` is this country and the states it belongs to (["RE",
+    "FR"]), as Wikidata places a territory's sights in its sovereign state. A
+    neighbour's tag needs the point on the land itself.
     """
     if territory is None:
         return True
@@ -52,7 +61,12 @@ def belongs(
         return territory.contains(lon, lat)
     if territory.within(lon, lat, NEAR_KM):
         return True
-    return bool(code) and (not countries or country.upper() in countries)
+    if not code:
+        return False
+    if territory.within(lon, lat, FAR_KM):
+        return True
+    accepted = {c.upper() for c in ours} | {country.upper()}
+    return not countries or bool(accepted & {c.upper() for c in countries})
 
 
 def point(lat, lon) -> tuple[float, float] | None:
@@ -64,12 +78,29 @@ def point(lat, lon) -> tuple[float, float] | None:
     return (lat, lon)
 
 
-def rough(p: tuple[float, float]) -> bool:
+def as_minutes(x: float) -> float | None:
+    """23.43 read as 23°43′ (23.7167); None when it cannot be minutes (23.75)."""
+    whole = int(abs(x))
+    minutes = round((abs(x) - whole) * 100, 6)
+    if minutes >= 60 or round(minutes) != minutes:
+        return None
+    return (whole + minutes / 60) * (-1 if x < 0 else 1)
+
+
+def misread(wp: tuple[float, float], wd: tuple[float, float]) -> bool:
     """
-    Two decimals or fewer (24, 90; or 23.43, 90.24, which is often 23°43′, 90°24′
-    typed as decimals).
+    Wikipedia's point is a guess or a typo that Wikidata's corrects: whole degrees (24,
+    90), or minutes typed as decimals (23.43, 90.24 for 23°43′, 90°24′) that, read as
+    minutes, land near Wikidata's point. A point that is only imprecise is not.
     """
-    return all(round(x, 2) == x for x in p)
+    if all(x == int(x) for x in wp):
+        return True
+    lat, lon = as_minutes(wp[0]), as_minutes(wp[1])
+    return (
+        lat is not None
+        and lon is not None
+        and haversine_km(lat, lon, *wd) <= MISREAD_KM
+    )
 
 
 def choose_point(
@@ -81,9 +112,8 @@ def choose_point(
     Wikipedia's point, else Wikidata's. When both exist and lie more than DISAGREE_KM
     apart, one of them is wrong (a dropped minus sign or digit, minutes typed as
     decimals): the one on the land is kept; when neither is, the one nearer the land;
-    when both are, Wikidata's if Wikipedia's is rough and Wikidata's is not, else
-    Wikipedia's. Returns the point, its source and, when the doubt is left (both on the
-    land, both as precise), how far apart they are.
+    when both are, Wikidata's if Wikipedia's is misread, else Wikipedia's. Returns the
+    point, its source and, when the doubt is left, how far apart they are.
     """
     if not wp:
         return wd, "wikidata", None
@@ -102,7 +132,7 @@ def choose_point(
                 wp[1], wp[0]
             )
             return (wd, "wikidata", None) if nearer else (wp, "wikipedia", None)
-    if rough(wp) and not rough(wd):
+    if misread(wp, wd):
         return wd, "wikidata", None
     return wp, "wikipedia", round(apart)
 
@@ -114,7 +144,8 @@ def select(
     territory: Territory | None,
     wd: dict,
     fixes: dict,
-    whole_words: list[str] = (),
+    whole_words: Sequence[str] = (),
+    ours: Sequence[str] = (),
 ) -> list[dict]:
     """
     The pages that become places, in the order given (English pages first, then the
@@ -172,7 +203,7 @@ def select(
         # the tag is about the page, so it counts whichever point is kept
         code = r.get("coord_country")
         if source != "fixed" and not belongs(
-            code, lon, lat, country, territory, info.get("countries") or []
+            code, lon, lat, country, territory, info.get("countries") or (), ours
         ):
             continue
         ids.add(rid)

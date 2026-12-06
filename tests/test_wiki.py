@@ -138,6 +138,24 @@ class WikidataTest(unittest.TestCase):
             got = wiki.wikidata(wiki.Wiki(log=lambda _: None), ["Q1"])
         self.assertEqual(got["Q1"]["countries"], ["TR"])
 
+    def test_sovereigns_of_a_territory(self):
+        def claims(prop, value):
+            return {"claims": {prop: [{"mainsnak": {"datavalue": {"value": value}}}]}}
+
+        with (
+            mock.patch(
+                "urllib.request.urlopen",
+                answers(
+                    {"query": {"search": [{"title": "Q17070"}]}},
+                    {"entities": {"Q17070": claims("P17", {"id": "Q142"})}},
+                    {"entities": {"Q142": claims("P297", "FR")}},
+                ),
+            ),
+            mock.patch("time.sleep"),
+        ):
+            got = wiki.sovereigns(wiki.Wiki(log=lambda _: None), "re")
+        self.assertEqual(got, ["RE", "FR"])
+
 
 if __name__ == "__main__":
     unittest.main()
