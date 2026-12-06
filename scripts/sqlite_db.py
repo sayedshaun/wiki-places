@@ -7,7 +7,8 @@ for each country (gzipped, `<cc>.sqlite.gz`).
   photos        at most one per place (place_id), with its author and licence
   place_search  full-text search (FTS4) over name, description and summary;
                 rowid = places.rowid
-  meta          key/value: format, schema, country, built, counts, credits
+  meta          key/value: format, schema, country, built, counts, credits, and the
+                licence of every summary (text_license, text_license_url)
 
 Standard library only. FTS4 rather than FTS5, because every Android's SQLite has it.
 """
@@ -17,9 +18,10 @@ import json
 import pathlib
 import sqlite3
 
-SCHEMA = 1
+SCHEMA = 2
 
-# every field of a place, in column order; text_source is kept as four columns
+# every field of a place, in column order; text_source is kept as two columns, and its
+# licence, the same for every place, once in meta
 PLACE_COLUMNS = (
     "id",
     "slug",
@@ -41,16 +43,11 @@ PLACE_COLUMNS = (
     "summary_lang",
     "text_source_title",
     "text_source_url",
-    "text_license",
-    "text_license_url",
 )
 JSON_COLUMNS = ("categories", "tags", "sources")
-TEXT_SOURCE = {
-    "text_source_title": "title",
-    "text_source_url": "url",
-    "text_license": "license",
-    "text_license_url": "license_url",
-}
+TEXT_SOURCE = {"text_source_title": "title", "text_source_url": "url"}
+# text_source's licence fields, and their keys in meta
+TEXT_LICENSE = {"license": "text_license", "license_url": "text_license_url"}
 PHOTO_COLUMNS = ("author", "license", "license_url", "page", "url", "url_large")
 
 DDL = """
@@ -75,9 +72,7 @@ CREATE TABLE places (
     summary TEXT NOT NULL,
     summary_lang TEXT NOT NULL,
     text_source_title TEXT NOT NULL,
-    text_source_url TEXT NOT NULL,
-    text_license TEXT NOT NULL,
-    text_license_url TEXT NOT NULL
+    text_source_url TEXT NOT NULL
 );
 CREATE INDEX places_district ON places (district);
 CREATE INDEX places_division ON places (division);
@@ -99,10 +94,13 @@ CREATE VIRTUAL TABLE place_search USING fts4 (
 
 
 def _row(place: dict) -> tuple:
-    extra = set(place) - set(PLACE_COLUMNS) - {"text_source"} - set(TEXT_SOURCE)
+    extra = set(place) - set(PLACE_COLUMNS) - {"text_source"}
+    source = place.get("text_source") or {}
+    extra |= {f"text_source.{k}" for k in source} - {
+        f"text_source.{k}" for k in (*TEXT_SOURCE.values(), *TEXT_LICENSE)
+    }
     if extra:
         raise ValueError(f"place fields without a column: {sorted(extra)}")
-    source = place.get("text_source") or {}
     out = []
     for col in PLACE_COLUMNS:
         if col in TEXT_SOURCE:
@@ -117,7 +115,18 @@ def _row(place: dict) -> tuple:
 
 
 def write(path: pathlib.Path, places: list[dict], photos: dict, meta: dict) -> None:
-    """A new database at `path` (replaced if there is one)."""
+    """
+    A new database at `path` (replaced if there is one). The summaries' licence goes
+    into meta once; places with different ones are an error.
+    """
+    licences = {
+        tuple((p.get("text_source") or {}).get(k, "") for k in TEXT_LICENSE)
+        for p in places
+        if (p.get("text_source") or {}).get("license")
+    }
+    if len(licences) > 1:
+        raise ValueError(f"summaries under different licences: {sorted(licences)}")
+    meta = {**meta, **dict(zip(TEXT_LICENSE.values(), next(iter(licences), ())))}
     path = pathlib.Path(path)
     path.unlink(missing_ok=True)
     db = sqlite3.connect(path)
@@ -183,6 +192,9 @@ def read(path: pathlib.Path) -> tuple[list[dict], dict, dict]:
         meta = {r["key"]: r["value"] for r in db.execute("SELECT * FROM meta")}
     finally:
         db.close()
+    if "text_license" in meta:
+        for p in places:
+            p["text_source"] |= {k: meta[m] for k, m in TEXT_LICENSE.items()}
     return places, photos, meta
 
 

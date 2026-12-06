@@ -46,11 +46,11 @@ complete one:
 ```
 https://github.com/sayedshaun/wikiplaces/releases/latest/download/index.json        every country: built, counts, file, size, sha256
 https://github.com/sayedshaun/wikiplaces/releases/latest/download/<cc>.sqlite.gz    one country: places, photos and a search index
-https://github.com/sayedshaun/wikiplaces/releases/latest/download/<cc>-version.json when it was built, its counts and credits
 ```
 
 `<cc>` is the two-letter country code in lower case: `bd`, `jp`, `fr`, `us`, … Each database is a gzipped SQLite file, from a few KB
-to about 3 MB (Germany); all 227 together are about 80 MB.
+to about 3 MB (Germany); all 227 together are about 80 MB. A database is complete on its own: its `meta` table says when it was
+built, how many places and photos it has, and how to credit them.
 
 <table>
 <tr><th>Shell</th><th>Python</th></tr>
@@ -115,7 +115,7 @@ One SQLite database per country, with four tables:
 | `places` | One row per place (fields below). `categories`, `tags` and `sources` are JSON arrays: read them with `json_each()`. |
 | `photos` | At most one photo per place (`place_id`), with its author and licence. |
 | `place_search` | Full-text search (FTS4) over `name`, `description` and `summary`; its `rowid` is the place's `rowid`. |
-| `meta` | `key`/`value`: `country`, `built`, `places`, `photos`, `schema`, `credits`, … |
+| `meta` | `key`/`value`: `country`, `built`, `places`, `photos`, `schema`, `credits`, and `text_license` and `text_license_url`: the licence of every summary (CC BY-SA 4.0). |
 
 ```sql
 -- forts in Dhaka division, best known first, with their photo
@@ -145,7 +145,7 @@ WHERE place_search MATCH 'waterfall*';
 | `sources` | `[{"title": "Wikipedia", "url": "…"}]` | |
 | `wikipedia`, `wikidata` | `en:Sajek Valley`, `Q27925937` | Its page, and its Wikidata item (empty when it has none). |
 | `summary`, `summary_lang` | `Sajek Valley is a popular tourist spot …`, `en` | The page's lead section as plain text: in English when there is an English page, else in the local language. Empty when there is none. |
-| `text_source_title`, `text_source_url`, `text_license`, `text_license_url` | `Sajek Valley`, `https://en.wikipedia.org/?curid=51940532`, `CC BY-SA 4.0`, … | The page the summary is from, and its licence. **Show them wherever you show the summary.** |
+| `text_source_title`, `text_source_url` | `Sajek Valley`, `https://en.wikipedia.org/?curid=51940532` | The page the summary is from. **Show them, with the licence in `meta`, wherever you show the summary.** |
 
 ### `photos`
 

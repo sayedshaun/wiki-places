@@ -3,8 +3,8 @@
 # - Every day at 03:00 UTC (and when started by hand) the run builds the countries the month's release does not hold yet. On the 1st
 #   that is every country; on the other days only what is left, so a run that stopped (a time limit, a cancelled run, a Wikimedia
 #   outage) carries on from where it was. A day with nothing left ends in a minute.
-# - Each country goes into the release as soon as it is built (scripts/publish.py stage): one SQLite database, <cc>.sqlite.gz, and
-#   its <cc>-version.json. Nothing built is lost.
+# - Each country goes into the release as soon as it is built (scripts/publish.py stage): one SQLite database, <cc>.sqlite.gz, that
+#   holds its places, photos, counts and credits. Nothing built is lost. index.json, written as the run ends, lists them all.
 # - The month's release is a pre-release while it is built; the previous month's stays the latest, complete set. When every country
 #   is in, or on the 10th at the latest, the month is finished: a country still without this month's files keeps last month's, and
 #   the release becomes the latest. The very first month has nothing to fall back on, so it carries on until every country is in.
@@ -69,7 +69,7 @@ jobs:
           if unknown:
               raise SystemExit(f"not in config/countries.json: {unknown}")
           rel = json.load(open("release.json"))
-          have = {a["name"][:2] for a in rel["assets"] if a["name"].endswith("-version.json")}
+          have = {a["name"][:2] for a in rel["assets"] if a["name"].endswith(".sqlite.gz")}
           todo = again or ([c for c in wanted if c not in have] if rel["isPrerelease"] else [])
           print(f"have {len(have)}, wanted {len(wanted)}, to build {len(todo)}: {' '.join(todo)}", file=sys.stderr)
           print(f"tag={sys.argv[1]}")
@@ -110,10 +110,10 @@ jobs:
           TAG: ${{ needs.plan.outputs.tag }}
         run: |
           mkdir -p prev
-          # the latest complete release's files of this country, to compare with (none in the first month)
-          gh release download --dir prev --pattern "$CC-*.json" 2> /dev/null || true
+          # the latest complete release's index, to compare this country's places with (none in the first month)
+          gh release download --dir prev --pattern index.json 2> /dev/null || true
           python3 -I scripts/publish.py stage "$CC" --built out --previous prev --release release
-          # <cc>.sqlite.gz and <cc>-version.json
+          # <cc>.sqlite.gz
           if ls release/* > /dev/null 2>&1; then
             gh release upload "$TAG" release/* --clobber
           fi
@@ -140,7 +140,7 @@ jobs:
             exit 0
           fi
           mkdir -p cur prev
-          gh release download "$TAG" --dir cur --pattern '??-version.json' 2> /dev/null || true
+          gh release download "$TAG" --dir cur --pattern '??.sqlite.gz' 2> /dev/null || true
           have=$(ls cur | wc -l)
           wanted=$(echo $ALL | wc -w)
           # a latest complete release to fall back on (none before the first month is finished)
@@ -153,7 +153,7 @@ jobs:
           fi
           if [ "$building" = "true" ] && [ -n "$complete" ]; then
             # the latest complete release, for the countries this month could not build (none in the first month)
-            gh release download --dir prev --pattern '*-version.json' --pattern '*.sqlite.gz' 2> /dev/null || true
+            gh release download --dir prev --pattern '*.sqlite.gz' 2> /dev/null || true
           fi
           python3 -I scripts/publish.py finish --current cur --previous prev --release release --countries "$ALL" $complete
           gh release upload "$TAG" release/* --clobber

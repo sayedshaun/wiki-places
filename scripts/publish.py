@@ -8,30 +8,33 @@ loses nothing: the next run (the next day's, or one started by hand) builds only
 countries the month's release does not hold yet. The previous month's release stays the
 latest, complete set until the new one is finished.
 
-  stage   one country, right after its build: its files under the release's names,
-          checked against the latest release. A new build with under 80% of the
-          latest release's places is refused (exit 1, nothing staged): something
-          broke.
+  stage   one country, right after its build: its database under the release's
+          name, checked against the latest release's index.json (prev/). A new build
+          with under 80% of the places that index gives the country is refused
+          (exit 1, nothing staged): something broke.
             python3 -I scripts/publish.py stage bd \
                 --built out --previous prev --release release
 
-  finish  the month: index.json and the notes, from the version files the month's
+  finish  the month: index.json and the notes, from the databases the month's
           release holds (cur/). When it is complete, the countries it lacks (refused,
-          or failing to the end) get the previous release's files (prev/).
+          or failing to the end) get the previous release's database (prev/).
             python3 -I scripts/publish.py finish --current cur --previous prev \
                 --release release --countries "bd np" [--complete]
 
-Every country's release names: <cc>.sqlite.gz (its places and photos in one SQLite
-database, see scripts/sqlite_db.py) and <cc>-version.json (when it was built, its
-counts, the database's size and sha256); and index.json for all.
+A release holds one file per country, <cc>.sqlite.gz: its places and photos in one
+SQLite database (see scripts/sqlite_db.py), whose meta table says when it was built,
+its counts and its credits. index.json lists every country: when it was built, its
+counts, and its database's name, size and sha256.
 """
 
 import argparse
 import datetime
+import gzip
 import hashlib
 import json
 import pathlib
 import shutil
+import sqlite3
 import sys
 import tempfile
 
@@ -40,7 +43,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import sqlite_db
 
 MIN_SHARE = 0.8
-FORMAT = 2
+FORMAT = 3
 
 
 def db_name(cc: str) -> str:
@@ -48,36 +51,48 @@ def db_name(cc: str) -> str:
     return f"{cc}.sqlite.gz"
 
 
-def files_of(cc: str) -> list[str]:
-    return [db_name(cc), f"{cc}-version.json"]
-
-
 def package(
     cc: str, places: list[dict], photos: dict, version: dict, release: pathlib.Path
-) -> dict:
-    """
-    One country's places and photos into `release` as <cc>.sqlite.gz, with its
-    <cc>-version.json; returns that version.
-    """
+) -> None:
+    """One country's places and photos into `release` as <cc>.sqlite.gz."""
     release.mkdir(parents=True, exist_ok=True)
-    version = {
-        k: v for k, v in version.items() if k not in ("files", "db_bytes", "db_sha256")
-    }
-    version["format"] = FORMAT
+    meta = {k: v for k, v in version.items() if k not in ("files", "partial")}
+    meta["format"] = FORMAT
     with tempfile.TemporaryDirectory() as tmp:
         db = pathlib.Path(tmp) / f"{cc}.sqlite"
-        sqlite_db.write(db, places, photos, version)
+        sqlite_db.write(db, places, photos, meta)
         sqlite_db.gzip_to(db, release / db_name(cc))
-    data = (release / db_name(cc)).read_bytes()
-    version |= {
-        "files": {"db": db_name(cc)},
-        "db_bytes": len(data),
-        "db_sha256": hashlib.sha256(data).hexdigest(),
+
+
+def describe(path: pathlib.Path) -> dict:
+    """A released database's entry in index.json, from its meta table and its bytes."""
+    data = path.read_bytes()
+    with tempfile.TemporaryDirectory() as tmp:
+        db = pathlib.Path(tmp) / "db.sqlite"
+        db.write_bytes(gzip.decompress(data))
+        con = sqlite3.connect(db)
+        try:
+            meta = dict(con.execute("SELECT key, value FROM meta"))
+        finally:
+            con.close()
+    return {
+        "country": meta["country"],
+        "built": meta["built"],
+        "places": int(meta["places"]),
+        "photos": int(meta["photos"]),
+        "file": path.name,
+        "bytes": len(data),
+        "sha256": hashlib.sha256(data).hexdigest(),
     }
-    (release / f"{cc}-version.json").write_text(
-        json.dumps(version, ensure_ascii=False, indent=1) + "\n"
-    )
-    return version
+
+
+def released_places(prev: pathlib.Path, cc: str) -> int | None:
+    """The country's places in the latest release's index.json (prev/), if it has it."""
+    index = prev / "index.json"
+    if not index.exists():
+        return None
+    entry = json.loads(index.read_text()).get("countries", {}).get(cc)
+    return entry["places"] if entry else None
 
 
 def stage(
@@ -99,12 +114,11 @@ def stage(
     if new.get("partial"):
         print(f"{cc}: a partial build (--only or --no-local): not published")
         return "partial"
-    old_file = prev / f"{cc}-version.json"
-    old = json.loads(old_file.read_text()) if old_file.exists() else None
-    if old and new["places"] < old["places"] * MIN_SHARE and not force:
+    old = released_places(prev, cc)
+    if old and new["places"] < old * MIN_SHARE and not force:
         print(
             f"{cc}: refused: {new['places']} places, under {MIN_SHARE:.0%} of the "
-            f"latest release's {old['places']}"
+            f"latest release's {old}"
         )
         return "refused"
     package(
@@ -115,7 +129,7 @@ def stage(
         release,
     )
     print(
-        f"{cc}: {old['places']} → {new['places']} places"
+        f"{cc}: {old} → {new['places']} places"
         if old
         else f"{cc}: first release, {new['places']} places"
     )
@@ -131,22 +145,21 @@ def finish(
 ) -> dict[str, str]:
     """
     Writes index.json and notes.md for the month's release into `release`; when
-    `complete`, also the previous release's files of every wanted country the month
-    lacks. Returns each country's state: 'built' (this month), 'carried' (previous
-    files, now copied), 'missing' (none yet; when complete, it has none anywhere).
+    `complete`, also the previous release's database of every wanted country the
+    month lacks. Returns each country's state: 'built' (this month), 'carried'
+    (previous database, now copied), 'missing' (none yet; when complete, none at all).
     """
     release.mkdir(parents=True, exist_ok=True)
     versions: dict[str, dict] = {}
     state: dict[str, str] = {}
-    for f in sorted(current.glob("??-version.json")) if current.exists() else []:
-        versions[f.name[:2]], state[f.name[:2]] = json.loads(f.read_text()), "built"
+    for f in sorted(current.glob("??.sqlite.gz")) if current.exists() else []:
+        versions[f.name[:2]], state[f.name[:2]] = describe(f), "built"
     for cc in countries:
         if cc in state:
             continue
-        if complete and all((prev / n).exists() for n in files_of(cc)):
-            for n in files_of(cc):
-                shutil.copy(prev / n, release / n)
-            versions[cc] = json.loads((prev / f"{cc}-version.json").read_text())
+        if complete and (prev / db_name(cc)).exists():
+            shutil.copy(prev / db_name(cc), release / db_name(cc))
+            versions[cc] = describe(release / db_name(cc))
             state[cc] = "carried"
         else:
             state[cc] = "missing"
@@ -156,14 +169,7 @@ def finish(
         "updated": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "complete": complete,
         "countries": {
-            cc: {
-                "built": v["built"],
-                "places": v["places"],
-                "photos": v["photos"],
-                "file": (v.get("files") or {}).get("db", db_name(cc)),
-                "bytes": v.get("db_bytes"),
-                "sha256": v.get("db_sha256"),
-            }
+            cc: {k: v for k, v in v.items() if k != "country"}
             for cc, v in sorted(versions.items())
         },
     }
@@ -183,8 +189,8 @@ def finish(
     if complete:
         head = (
             "Places from Wikipedia and Wikidata, one SQLite database per country: "
-            "`<cc>.sqlite.gz` (places, photos and a search index), with "
-            "`<cc>-version.json`; `index.json` lists them."
+            "`<cc>.sqlite.gz` (places, photos and a search index); `index.json` "
+            "lists them with their size and sha256."
         )
     else:
         head = (
@@ -206,7 +212,8 @@ def finish(
             "",
         ]
     lines.append(
-        "Text: Wikipedia, CC BY-SA 4.0 (each place's `text_source`). Facts: Wikidata, "
+        "Text: Wikipedia, CC BY-SA 4.0 (each place's `text_source_title` and "
+        "`text_source_url`). Facts: Wikidata, "
         "CC0. Areas: geoBoundaries, CC BY 4.0. "
         "Photos are links to Wikimedia Commons, each under its own licence. The data "
         "files are under CC BY-SA 4.0: see DATA_LICENSE.md."

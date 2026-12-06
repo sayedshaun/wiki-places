@@ -69,6 +69,14 @@ def build(root: pathlib.Path, cc: str, places: int, partial: bool = False) -> No
     )
 
 
+def indexed(root: pathlib.Path, places: dict[str, int]) -> None:
+    """The latest release's index.json, as stage reads it."""
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "index.json").write_text(
+        json.dumps({"countries": {cc: {"places": n} for cc, n in places.items()}})
+    )
+
+
 def released(root: pathlib.Path, cc: str, places: int) -> None:
     publish.package(
         cc,
@@ -101,20 +109,30 @@ class PublishTest(unittest.TestCase):
             db.write_bytes(g.read())
         return len(sqlite_db.read(db)[0])
 
-    def test_stage_names_the_files_the_release_way(self):
+    def test_stage_releases_one_database_with_its_facts_inside(self):
         build(self.out, "bd", 100)
-        released(self.prev, "bd", 90)
+        indexed(self.prev, {"bd": 90})
         self.assertEqual(publish.stage("bd", self.out, self.prev, self.rel), "new")
+        self.assertEqual([f.name for f in self.rel.iterdir()], ["bd.sqlite.gz"])
         self.assertEqual(self.places("bd"), 100)
-        version = json.loads((self.rel / "bd-version.json").read_text())
-        self.assertEqual(version["files"], {"db": "bd.sqlite.gz"})
+        entry = publish.describe(self.rel / "bd.sqlite.gz")
         data = (self.rel / "bd.sqlite.gz").read_bytes()
-        self.assertEqual(version["db_bytes"], len(data))
-        self.assertEqual(version["db_sha256"], hashlib.sha256(data).hexdigest())
+        self.assertEqual(
+            entry,
+            {
+                "country": "BD",
+                "built": "2027-01-01T00:00:00Z",
+                "places": 100,
+                "photos": 0,
+                "file": "bd.sqlite.gz",
+                "bytes": len(data),
+                "sha256": hashlib.sha256(data).hexdigest(),
+            },
+        )
 
     def test_stage_refuses_far_fewer_places(self):
         build(self.out, "bd", 50)
-        released(self.prev, "bd", 100)
+        indexed(self.prev, {"bd": 100})
         self.assertEqual(publish.stage("bd", self.out, self.prev, self.rel), "refused")
         self.assertFalse((self.rel / "bd.sqlite.gz").exists())
         self.assertEqual(
@@ -149,7 +167,12 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(
             (index["complete"], sorted(index["countries"])), (True, ["bd", "np"])
         )
-        self.assertEqual(index["countries"]["np"]["file"], "np.sqlite.gz")
+        np = index["countries"]["np"]
+        data = (self.rel / "np.sqlite.gz").read_bytes()
+        self.assertEqual(
+            (np["file"], np["places"], np["bytes"], np["sha256"]),
+            ("np.sqlite.gz", 30, len(data), hashlib.sha256(data).hexdigest()),
+        )
 
 
 class SqliteTest(unittest.TestCase):
@@ -170,7 +193,12 @@ class SqliteTest(unittest.TestCase):
             sqlite_db.write(t / "a.sqlite", places, photos, {"country": "BD"})
             got_places, got_photos, meta = sqlite_db.read(t / "a.sqlite")
             self.assertEqual((got_places, got_photos), (places, photos))
-            self.assertEqual((meta["country"], meta["schema"]), ("BD", "1"))
+            self.assertEqual((meta["country"], meta["schema"]), ("BD", "2"))
+            self.assertEqual(meta["text_license"], "CC BY-SA 4.0")
+            db = sqlite3.connect(t / "a.sqlite")
+            columns = [r[1] for r in db.execute("PRAGMA table_info(places)")]
+            db.close()
+            self.assertNotIn("text_license", columns)
             db = sqlite3.connect(t / "a.sqlite")
             found = db.execute(
                 "SELECT p.id FROM place_search s JOIN places p ON p.rowid = s.rowid "
@@ -183,6 +211,11 @@ class SqliteTest(unittest.TestCase):
             sqlite_db.gzip_to(t / "a.sqlite", t / "a.gz")
             sqlite_db.gzip_to(t / "b.sqlite", t / "b.gz")
             self.assertEqual((t / "a.gz").read_bytes(), (t / "b.gz").read_bytes())
+
+    def test_summaries_under_different_licences_are_an_error(self):
+        other = {**place(2), "text_source": {**place(2)["text_source"], "license": "X"}}
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(ValueError):
+            sqlite_db.write(pathlib.Path(tmp) / "a.sqlite", [place(1), other], {}, {})
 
     def test_an_unknown_place_field_is_an_error(self):
         with tempfile.TemporaryDirectory() as tmp, self.assertRaises(ValueError):

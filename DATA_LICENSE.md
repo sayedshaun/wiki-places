@@ -1,15 +1,15 @@
 # Licence of the data
 
 The **code** in this repository is under the MIT licence (`LICENSE`). The **data files it builds** (the GitHub Releases: every
-`<cc>.sqlite.gz`, `<cc>-version.json` and `index.json`) are under
+`<cc>.sqlite.gz` and `index.json`) are under
 **[Creative Commons Attribution-ShareAlike 4.0](https://creativecommons.org/licenses/by-sa/4.0/)** (CC BY-SA 4.0), because they hold
 text from Wikipedia, which is under that licence.
 
 You may use them for anything, commercial use included, if you:
 
-1. **Credit the sources.** Wherever you show a place's `summary`, show its text source (`text_source_title`, `text_source_url`
-   and `text_license`: the Wikipedia page, with a link, and the licence). Wherever you show a photo, show its `author` and
-   `license` from the `photos` table.
+1. **Credit the sources.** Wherever you show a place's `summary`, show its text source (`text_source_title` and `text_source_url`:
+   the Wikipedia page, with a link) and its licence (`text_license` in the `meta` table: CC BY-SA 4.0). Wherever you show a photo,
+   show its `author` and `license` from the `photos` table.
 2. **Share alike.** If you publish a changed or extended copy of the data itself, publish it under CC BY-SA 4.0 too. An app or a site
    that only shows the data does not have to open its own code.
 
