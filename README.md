@@ -33,7 +33,7 @@ For **227 countries and territories**, one file of places each, where every plac
 
 **Why not just query Wikipedia?** Its search caps each category and skips pages without coordinates. WikiPlaces reads **whole
 categories** in English *and* the country's own languages (Bangla for Bangladesh, Japanese for Japan, …). It fills missing
-coordinates from Wikidata, keeps only places inside the country, and drops pages that aren't places to visit. You get the result as
+coordinates from Wikidata (and settles which one is right when the two disagree), keeps only places inside the country, and drops pages that aren't places to visit. You get the result as
 one file, with nothing to set up and no API key.
 
 ---
@@ -138,7 +138,7 @@ WHERE place_search MATCH 'waterfall*';
 | `name`, `description` | `Sajek Valley`, `Tourist spot in Bangladesh` | English. A local-only page's English name and description come from Wikidata. |
 | `district`, `division` | `rangamati`, `chattogram` | Slugs of the country's second and first administrative levels (geoBoundaries, or the outlines in `areas/<cc>/`). Districts that share a name end in their division's slug (`sao-sebastiao-sao-paulo`). |
 | `latitude`, `longitude` | `23.3857`, `92.292` | |
-| `coordinate_source` | `fixed` | `wikipedia`, `wikidata`, or `fixed` (by `fixes/<cc>.json`). |
+| `coordinate_source` | `fixed` | `wikipedia`, `wikidata`, or `fixed` (by `fixes/<cc>.json`). Wikipedia's point is used unless it is missing or 0, 0, or Wikidata's lies more than 25 km away and is the right one: on the land when Wikipedia's is not, or as precise when Wikipedia's is rough (`23.43, 90.24`: minutes typed as decimals). A disagreement neither side wins is listed in the build log ("check coordinates") to fix by hand. |
 | `category`, `categories` | `hills`, `["hills"]` | From `config/place_types.json`: `religious`, `historical`, `nature`, `hills`, `waterfall`, `beach`, … |
 | `popularity` | `4` | 2 to 5, ranked within the country (top 2.5% get 5): by how many Wikipedias have a page on the place, then by how much its English page is read. |
 | `tags` | `["Hill stations"]` | The Wikipedia categories it was found in. |

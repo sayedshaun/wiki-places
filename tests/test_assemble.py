@@ -105,6 +105,75 @@ class SelectTest(unittest.TestCase):
         )
         self.assertEqual([r["name"] for r in kept], ["Ours far off"])
 
+    def test_a_country_tag_off_the_land_needs_wikidata_to_agree(self):
+        kept = select(
+            [
+                page(1, "Overseas part", lon=95.0, code="BD", qid="Q1"),
+                page(2, "Street in Ankara", lat=39.88, lon=32.69, code="BD", qid="Q2"),
+                page(3, "Street at home", code="BD", qid="Q3"),
+            ],
+            wd={
+                "Q1": {"countries": ["BD"]},
+                "Q2": {"coord": (39.88, 32.69), "countries": ["TR"]},
+                "Q3": {"countries": ["TR"]},
+            },
+        )
+        # on the land, Wikidata's country does not matter
+        self.assertEqual([r["name"] for r in kept], ["Overseas part", "Street at home"])
+
+    def test_no_point_at_zero_zero(self):
+        kept = select(
+            [
+                page(1, "Blank", lat=0.0, lon=0.0, qid="Q1"),
+                page(2, "Blank, nothing else", lat=0.0, lon=0.0),
+            ],
+            wd={"Q1": {"coord": (23.4, 90.6)}},
+        )
+        self.assertEqual(
+            [(r["name"], r["lat"], r["coord_source"]) for r in kept],
+            [("Blank", 23.4, "wikidata")],
+        )
+
+    def test_when_wikipedia_and_wikidata_disagree(self):
+        kept = select(
+            [
+                # Wikipedia's point lost a digit: off the land, Wikidata's is on it
+                page(1, "Lost digit", lat=2.35, lon=90.6, qid="Q1"),
+                # Wikidata's minus sign is wrong: Wikipedia's is on the land
+                page(2, "Wrong sign", lat=23.4, lon=90.6, qid="Q2"),
+                # minutes typed as decimals (23°43′ as 23.43): rough, Wikidata's is not
+                page(3, "Minutes", lat=23.43, lon=90.24, qid="Q3"),
+                # both on the land and both precise: Wikipedia's, with the doubt kept
+                page(4, "Unsure", lat=23.1234, lon=90.1234, qid="Q4"),
+                # close enough: Wikipedia's, no doubt
+                page(5, "Close", lat=23.5, lon=90.5, qid="Q5"),
+            ],
+            wd={
+                "Q1": {"coord": (23.512, 90.6)},
+                "Q2": {"coord": (23.4, -90.6)},
+                "Q3": {"coord": (23.7294, 90.4122)},
+                "Q4": {"coord": (23.8765, 90.8765)},
+                "Q5": {"coord": (23.55, 90.55)},
+            },
+        )
+        self.assertEqual(
+            [(r["name"], r["lat"], r["coord_source"], r["coord_doubt"]) for r in kept],
+            [
+                ("Lost digit", 23.512, "wikidata", None),
+                ("Wrong sign", 23.4, "wikipedia", None),
+                ("Minutes", 23.7294, "wikidata", None),
+                ("Unsure", 23.1234, "wikipedia", 114),
+                ("Close", 23.5, "wikipedia", None),
+            ],
+        )
+
+    def test_neither_on_the_land_keeps_the_nearer(self):
+        kept = select(
+            [page(1, "Island", lat=-40.2, lon=90.5, code="BD", qid="Q1")],
+            wd={"Q1": {"coord": (22.5, 90.5), "countries": ["BD"]}},
+        )
+        self.assertEqual((kept[0]["lat"], kept[0]["coord_source"]), (22.5, "wikidata"))
+
     def test_coordinates_from_wikidata_when_wikipedia_has_none(self):
         kept = select(
             [page(1, "Ratargul Swamp Forest", lat=None, lon=None, qid="Q1")],

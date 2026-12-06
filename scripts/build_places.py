@@ -166,6 +166,14 @@ def build_country(code: str, args, w: wiki.Wiki) -> dict | None:
         f"{code} kept {len(kept)} places from "
         f"{len({(r['wiki'], r['pageid']) for r in records})} pages"
     )
+    # Wikipedia and Wikidata disagree and nothing ruled either out: fix by hand in
+    # fixes/<cc>.json (or on Wikipedia or Wikidata)
+    for r in sorted(kept, key=lambda r: -(r["coord_doubt"] or 0)):
+        if r["coord_doubt"]:
+            print(
+                f"  check coordinates: {r['id']} {r['name']} ({r['lat']}, {r['lon']}),"
+                f" Wikidata's {r['coord_doubt']} km away"
+            )
     if not kept:
         return None
 
