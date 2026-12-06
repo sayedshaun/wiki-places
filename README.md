@@ -2,7 +2,7 @@
 
 # 🗺️ WikiPlaces
 
-**Places worth visiting in every country, from Wikipedia and Wikidata, as free JSON files. Rebuilt every month.**
+**Places worth visiting in every country, from Wikipedia and Wikidata, as one free SQLite database per country. Rebuilt every month.**
 
 Temples, mosques and churches · forts, palaces and museums · national parks, waterfalls, lakes and beaches · and more
 
@@ -44,47 +44,51 @@ Every month is a [GitHub Release](https://github.com/sayedshaun/wikiplaces/relea
 complete one:
 
 ```
-https://github.com/sayedshaun/wikiplaces/releases/latest/download/index.json            every country in the release
-https://github.com/sayedshaun/wikiplaces/releases/latest/download/<cc>-version.json     when a country was built
-https://github.com/sayedshaun/wikiplaces/releases/latest/download/<cc>-places.json      its places
-https://github.com/sayedshaun/wikiplaces/releases/latest/download/<cc>-place_images.json their photos
+https://github.com/sayedshaun/wikiplaces/releases/latest/download/index.json        every country: built, counts, file, size, sha256
+https://github.com/sayedshaun/wikiplaces/releases/latest/download/<cc>.sqlite.gz    one country: places, photos and a search index
+https://github.com/sayedshaun/wikiplaces/releases/latest/download/<cc>-version.json when it was built, its counts and credits
 ```
 
-`<cc>` is the two-letter country code in lower case: `bd`, `jp`, `fr`, `us`, …
+`<cc>` is the two-letter country code in lower case: `bd`, `jp`, `fr`, `us`, … Each database is a gzipped SQLite file, from a few KB
+to about 3 MB (Germany); all 227 together are about 80 MB.
 
 <table>
 <tr><th>Shell</th><th>Python</th></tr>
 <tr><td>
 
 ```bash
-# one country
-gh release download -R sayedshaun/wikiplaces \
-  --pattern 'jp-*'
+curl -L https://github.com/sayedshaun/wikiplaces/\
+releases/latest/download/jp.sqlite.gz \
+  | gunzip > jp.sqlite
 
-# or with curl
-curl -LO https://github.com/sayedshaun/wikiplaces/\
-releases/latest/download/jp-places.json
+sqlite3 jp.sqlite "SELECT name, district
+  FROM places WHERE popularity = 5"
 ```
 
 </td><td>
 
 ```python
-import json, urllib.request
+import gzip, sqlite3, urllib.request
 
 URL = ("https://github.com/sayedshaun/wikiplaces"
-       "/releases/latest/download/{}-places.json")
+       "/releases/latest/download/{}.sqlite.gz")
 
-places = json.load(urllib.request.urlopen(URL.format("jp")))
-top = [p["name"] for p in places if p["popularity"] == 5]
+data = urllib.request.urlopen(URL.format("jp")).read()
+open("jp.sqlite", "wb").write(gzip.decompress(data))
+
+db = sqlite3.connect("jp.sqlite")
+top = db.execute("SELECT name FROM places "
+                 "WHERE popularity = 5").fetchall()
 ```
 
 </td></tr>
 </table>
 
 > [!TIP]
-> **Building an app?** Don't send every phone to GitHub. Put a small cache in front, such as any CDN or caching proxy that fetches
-> `releases/latest/download/<file>`, or copy the files to your own server. Check `<cc>-version.json` and download the big files again
-> only when its `built` date changes.
+> **Building an app?** Android and iOS open SQLite directly. To hold several countries, `ATTACH` each downloaded file and copy its
+> rows into the app's own database, replacing that country's rows on an update. Don't send every phone to GitHub: put a small cache
+> in front (any CDN or caching proxy that fetches `releases/latest/download/<file>`) and check `index.json`; download a country again
+> only when its `sha256` changes.
 
 ### How releases work
 
@@ -104,75 +108,56 @@ flowchart LR
 
 ## 📄 Data format
 
-### `<cc>-places.json`: a list of places
+One SQLite database per country, with four tables:
 
-```json
-{
-  "id": "wp-51940532",
-  "slug": "sajek-valley",
-  "name": "Sajek Valley",
-  "district": "rangamati",
-  "division": "chattogram",
-  "latitude": 23.3857,
-  "longitude": 92.292,
-  "coordinate_source": "fixed",
-  "category": "hills",
-  "categories": ["hills"],
-  "description": "Tourist spot in Bangladesh",
-  "popularity": 4,
-  "tags": ["Hill stations"],
-  "sources": [{ "title": "Wikipedia", "url": "https://en.wikipedia.org/?curid=51940532" }],
-  "wikipedia": "en:Sajek Valley",
-  "wikidata": "Q27925937",
-  "summary": "Sajek Valley (Bengali: সাজেক উপত্যকা) is a popular tourist spot in Bangladesh, …",
-  "summary_lang": "en",
-  "text_source": {
-    "title": "Sajek Valley",
-    "url": "https://en.wikipedia.org/?curid=51940532",
-    "license": "CC BY-SA 4.0",
-    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/"
-  }
-}
-```
-
-<details>
-<summary><b>What each field means</b></summary>
-
-| Field | Meaning |
+| Table | What it holds |
 |---|---|
-| `id` | `wp-<page id>` for an English Wikipedia page; `<lang>wp-<page id>` (`bnwp-1162292`) for a page only the country's own Wikipedia has. Stable while the page lives. |
-| `name`, `description` | English. A local-only page's English name and description come from Wikidata. |
-| `district`, `division` | Slugs of the country's second and first administrative levels (geoBoundaries, or the outlines in `areas/<cc>/`). Districts that share a name end in their division's slug (`sao-sebastiao-sao-paulo`). |
-| `coordinate_source` | `wikipedia`, `wikidata`, or `fixed` (by `fixes/<cc>.json`). |
-| `category` | One of the categories in `config/place_types.json`: `religious`, `historical`, `nature`, `hills`, `waterfall`, `beach`, … |
-| `popularity` | 2 to 5, ranked within the country (top 2.5% get 5): by how many Wikipedias have a page on the place, then by how much its English page is read. |
-| `summary`, `summary_lang` | The page's lead section as plain text: in English when there is an English page, else in the local language. Empty when there is none. |
-| `text_source` | The page, its link and its licence. **Show it wherever you show the summary.** |
+| `places` | One row per place (fields below). `categories`, `tags` and `sources` are JSON arrays: read them with `json_each()`. |
+| `photos` | At most one photo per place (`place_id`), with its author and licence. |
+| `place_search` | Full-text search (FTS4) over `name`, `description` and `summary`; its `rowid` is the place's `rowid`. |
+| `meta` | `key`/`value`: `country`, `built`, `places`, `photos`, `schema`, `credits`, … |
 
-</details>
+```sql
+-- forts in Dhaka division, best known first, with their photo
+SELECT p.name, p.district, ph.url, ph.author, ph.license
+FROM places p LEFT JOIN photos ph ON ph.place_id = p.id
+WHERE p.category = 'historical' AND p.division = 'dhaka'
+ORDER BY p.popularity DESC;
 
-### `<cc>-place_images.json`: each place's lead photo, by place id
-
-```json
-{
-  "wp-51940532": {
-    "url": "https://upload.wikimedia.org/…/500px-….jpg",
-    "url_large": "https://upload.wikimedia.org/…/960px-….jpg",
-    "page": "https://commons.wikimedia.org/wiki/File:….jpg",
-    "author": "…",
-    "license": "CC BY-SA 4.0",
-    "license_url": "…"
-  }
-}
+-- search
+SELECT p.name FROM place_search s JOIN places p ON p.rowid = s.rowid
+WHERE place_search MATCH 'waterfall*';
 ```
 
-No photo is copied: these are links to Wikimedia's image servers, and only free files from Commons are kept. Show `author` and
-`license` with the photo.
+### `places`
 
-### `<cc>-version.json`
+| Column | Example | Meaning |
+|---|---|---|
+| `id` | `wp-51940532` | `wp-<page id>` for an English Wikipedia page; `<lang>wp-<page id>` (`bnwp-1162292`) for a page only the country's own Wikipedia has. Stable while the page lives. |
+| `slug` | `sajek-valley` | Unique in the country. |
+| `name`, `description` | `Sajek Valley`, `Tourist spot in Bangladesh` | English. A local-only page's English name and description come from Wikidata. |
+| `district`, `division` | `rangamati`, `chattogram` | Slugs of the country's second and first administrative levels (geoBoundaries, or the outlines in `areas/<cc>/`). Districts that share a name end in their division's slug (`sao-sebastiao-sao-paulo`). |
+| `latitude`, `longitude` | `23.3857`, `92.292` | |
+| `coordinate_source` | `fixed` | `wikipedia`, `wikidata`, or `fixed` (by `fixes/<cc>.json`). |
+| `category`, `categories` | `hills`, `["hills"]` | From `config/place_types.json`: `religious`, `historical`, `nature`, `hills`, `waterfall`, `beach`, … |
+| `popularity` | `4` | 2 to 5, ranked within the country (top 2.5% get 5): by how many Wikipedias have a page on the place, then by how much its English page is read. |
+| `tags` | `["Hill stations"]` | The Wikipedia categories it was found in. |
+| `sources` | `[{"title": "Wikipedia", "url": "…"}]` | |
+| `wikipedia`, `wikidata` | `en:Sajek Valley`, `Q27925937` | Its page, and its Wikidata item (empty when it has none). |
+| `summary`, `summary_lang` | `Sajek Valley is a popular tourist spot …`, `en` | The page's lead section as plain text: in English when there is an English page, else in the local language. Empty when there is none. |
+| `text_source_title`, `text_source_url`, `text_license`, `text_license_url` | `Sajek Valley`, `https://en.wikipedia.org/?curid=51940532`, `CC BY-SA 4.0`, … | The page the summary is from, and its licence. **Show them wherever you show the summary.** |
 
-When the country was built, how many places and photos it has, how many came from each language, where the coordinates came from,
-and the credits.
+### `photos`
+
+| Column | Meaning |
+|---|---|
+| `place_id` | The place's `id`. |
+| `url`, `url_large` | 500 px and 960 px wide links to Wikimedia's image servers. |
+| `page` | The photo's page on Wikimedia Commons. |
+| `author`, `license`, `license_url` | **Show the author and licence with the photo.** |
+
+A place's photo is the one at the top of its Wikipedia page, else its Wikidata photo (else Wikidata's photo of its inside or at
+night). No photo is copied, and only free files from Wikimedia Commons are used; maps, flags, logos, drawings and videos never are.
 
 ---
 
@@ -240,7 +225,8 @@ scripts/wiki.py                 polite Wikipedia / Wikidata / Commons access
 scripts/assemble.py             pages → places: in the country? a place to visit? duplicates, coordinates, popularity (pure, tested)
 scripts/areas.py, geo.py        districts and divisions: areas/<cc>/ when present, else geoBoundaries
 scripts/make_countries.py       writes countries/generated.json from Wikidata: ISO codes and the Wikipedias of official languages
-scripts/publish.py              adds each built country to the month's release; finishes the month (index.json, last month's files for the rest)
+scripts/publish.py              adds each built country to the month's release as <cc>.sqlite.gz; finishes the month (index.json, last month's files for the rest)
+scripts/sqlite_db.py            the database of one country: its tables, and writing and reading it
 config/countries.json           every country: code, its name as Wikipedia's categories write it, whether it has administrative areas
 config/place_types.json         the categories read in every country ("Mosques in {country}" → religious), caps, and words that mark a non-place
 config/filters.json             more words that mark a non-place, matched as whole words

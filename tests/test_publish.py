@@ -1,7 +1,10 @@
 """Tests of the release steps (no network):  python3 -I -m unittest discover -s tests"""
 
+import gzip
+import hashlib
 import json
 import pathlib
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -9,6 +12,38 @@ import unittest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "scripts"))
 
 import publish
+import sqlite_db
+
+
+def place(i: int) -> dict:
+    return {
+        "id": f"wp-{i}",
+        "slug": f"place-{i}",
+        "name": f"Place {i}",
+        "district": "dhaka",
+        "division": "dhaka",
+        "latitude": 23.7,
+        "longitude": 90.4,
+        "coordinate_source": "wikipedia",
+        "category": "religious",
+        "categories": ["religious"],
+        "description": "Mosque in Dhaka",
+        "popularity": 3,
+        "tags": ["Mosques"],
+        "sources": [
+            {"title": "Wikipedia", "url": f"https://en.wikipedia.org/?curid={i}"}
+        ],
+        "wikipedia": f"en:Place {i}",
+        "summary": f"Place {i} is a mosque.",
+        "summary_lang": "en",
+        "text_source": {
+            "title": f"Place {i}",
+            "url": f"https://en.wikipedia.org/?curid={i}",
+            "license": "CC BY-SA 4.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+        },
+        "wikidata": f"Q{i}",
+    }
 
 
 def build(root: pathlib.Path, cc: str, places: int, partial: bool = False) -> None:
@@ -18,9 +53,7 @@ def build(root: pathlib.Path, cc: str, places: int, partial: bool = False) -> No
         "places": "places-aaaaaaaaaaaa.json",
         "place_images": "place_images-bbbbbbbbbbbb.json",
     }
-    (d / files["places"]).write_text(
-        json.dumps([{"id": f"wp-{i}"} for i in range(places)])
-    )
+    (d / files["places"]).write_text(json.dumps([place(i) for i in range(places)]))
     (d / files["place_images"]).write_text("{}")
     (d / "version.json").write_text(
         json.dumps(
@@ -37,19 +70,17 @@ def build(root: pathlib.Path, cc: str, places: int, partial: bool = False) -> No
 
 
 def released(root: pathlib.Path, cc: str, places: int) -> None:
-    root.mkdir(parents=True, exist_ok=True)
-    (root / f"{cc}-places.json").write_text(json.dumps([{"id": "old"}] * places))
-    (root / f"{cc}-place_images.json").write_text("{}")
-    (root / f"{cc}-version.json").write_text(
-        json.dumps(
-            {
-                "country": cc.upper(),
-                "built": "2026-12-01T00:00:00Z",
-                "places": places,
-                "photos": 0,
-                "files": publish.names(cc),
-            }
-        )
+    publish.package(
+        cc,
+        [place(i) for i in range(places)],
+        {},
+        {
+            "country": cc.upper(),
+            "built": "2026-12-01T00:00:00Z",
+            "places": places,
+            "photos": 0,
+        },
+        root,
     )
 
 
@@ -65,7 +96,10 @@ class PublishTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def places(self, cc: str) -> int:
-        return len(json.loads((self.rel / f"{cc}-places.json").read_text()))
+        db = self.rel / f"{cc}.sqlite"
+        with gzip.open(self.rel / f"{cc}.sqlite.gz") as g:
+            db.write_bytes(g.read())
+        return len(sqlite_db.read(db)[0])
 
     def test_stage_names_the_files_the_release_way(self):
         build(self.out, "bd", 100)
@@ -73,16 +107,16 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(publish.stage("bd", self.out, self.prev, self.rel), "new")
         self.assertEqual(self.places("bd"), 100)
         version = json.loads((self.rel / "bd-version.json").read_text())
-        self.assertEqual(
-            version["files"],
-            {"places": "bd-places.json", "place_images": "bd-place_images.json"},
-        )
+        self.assertEqual(version["files"], {"db": "bd.sqlite.gz"})
+        data = (self.rel / "bd.sqlite.gz").read_bytes()
+        self.assertEqual(version["db_bytes"], len(data))
+        self.assertEqual(version["db_sha256"], hashlib.sha256(data).hexdigest())
 
     def test_stage_refuses_far_fewer_places(self):
         build(self.out, "bd", 50)
         released(self.prev, "bd", 100)
         self.assertEqual(publish.stage("bd", self.out, self.prev, self.rel), "refused")
-        self.assertFalse((self.rel / "bd-places.json").exists())
+        self.assertFalse((self.rel / "bd.sqlite.gz").exists())
         self.assertEqual(
             publish.stage("bd", self.out, self.prev, self.rel, force=True), "new"
         )
@@ -103,7 +137,7 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(
             (index["complete"], sorted(index["countries"])), (False, ["bd"])
         )
-        self.assertFalse((self.rel / "np-places.json").exists())
+        self.assertFalse((self.rel / "np.sqlite.gz").exists())
 
     def test_finish_complete_carries_the_rest(self):
         released(self.cur, "bd", 100)
@@ -115,6 +149,46 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(
             (index["complete"], sorted(index["countries"])), (True, ["bd", "np"])
         )
+        self.assertEqual(index["countries"]["np"]["file"], "np.sqlite.gz")
+
+
+class SqliteTest(unittest.TestCase):
+    def test_round_trip_search_and_same_bytes(self):
+        places = [place(1), {**place(2), "name": "Lalbagh Fort", "tags": []}]
+        photos = {
+            "wp-2": {
+                "author": "A",
+                "license": "CC BY-SA 4.0",
+                "license_url": "https://x/l",
+                "page": "https://commons.wikimedia.org/wiki/File:F.jpg",
+                "url": "https://x/500px-F.jpg",
+                "url_large": "https://x/960px-F.jpg",
+            }
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            t = pathlib.Path(tmp)
+            sqlite_db.write(t / "a.sqlite", places, photos, {"country": "BD"})
+            got_places, got_photos, meta = sqlite_db.read(t / "a.sqlite")
+            self.assertEqual((got_places, got_photos), (places, photos))
+            self.assertEqual((meta["country"], meta["schema"]), ("BD", "1"))
+            db = sqlite3.connect(t / "a.sqlite")
+            found = db.execute(
+                "SELECT p.id FROM place_search s JOIN places p ON p.rowid = s.rowid "
+                "WHERE place_search MATCH 'fort'"
+            ).fetchall()
+            db.close()
+            self.assertEqual(found, [("wp-2",)])
+            # the same data gives the same file, so an unchanged country is unchanged
+            sqlite_db.write(t / "b.sqlite", places, photos, {"country": "BD"})
+            sqlite_db.gzip_to(t / "a.sqlite", t / "a.gz")
+            sqlite_db.gzip_to(t / "b.sqlite", t / "b.gz")
+            self.assertEqual((t / "a.gz").read_bytes(), (t / "b.gz").read_bytes())
+
+    def test_an_unknown_place_field_is_an_error(self):
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(ValueError):
+            sqlite_db.write(
+                pathlib.Path(tmp) / "a.sqlite", [{**place(1), "new": 1}], {}, {}
+            )
 
 
 if __name__ == "__main__":

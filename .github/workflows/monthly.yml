@@ -3,7 +3,8 @@
 # - Every day at 03:00 UTC (and when started by hand) the run builds the countries the month's release does not hold yet. On the 1st
 #   that is every country; on the other days only what is left, so a run that stopped (a time limit, a cancelled run, a Wikimedia
 #   outage) carries on from where it was. A day with nothing left ends in a minute.
-# - Each country's files go into the release as soon as it is built (scripts/publish.py stage), so nothing built is lost.
+# - Each country goes into the release as soon as it is built (scripts/publish.py stage): one SQLite database, <cc>.sqlite.gz, and
+#   its <cc>-version.json. Nothing built is lost.
 # - The month's release is a pre-release while it is built; the previous month's stays the latest, complete set. When every country
 #   is in, or on the 10th at the latest, the month is finished: a country still without this month's files keeps last month's, and
 #   the release becomes the latest. The very first month has nothing to fall back on, so it carries on until every country is in.
@@ -112,8 +113,9 @@ jobs:
           # the latest complete release's files of this country, to compare with (none in the first month)
           gh release download --dir prev --pattern "$CC-*.json" 2> /dev/null || true
           python3 -I scripts/publish.py stage "$CC" --built out --previous prev --release release
-          if ls release/*.json > /dev/null 2>&1; then
-            gh release upload "$TAG" release/*.json --clobber
+          # <cc>.sqlite.gz and <cc>-version.json
+          if ls release/* > /dev/null 2>&1; then
+            gh release upload "$TAG" release/* --clobber
           fi
 
   finish:
@@ -151,10 +153,10 @@ jobs:
           fi
           if [ "$building" = "true" ] && [ -n "$complete" ]; then
             # the latest complete release, for the countries this month could not build (none in the first month)
-            gh release download --dir prev --pattern '*.json' 2> /dev/null || true
+            gh release download --dir prev --pattern '*-version.json' --pattern '*.sqlite.gz' 2> /dev/null || true
           fi
           python3 -I scripts/publish.py finish --current cur --previous prev --release release --countries "$ALL" $complete
-          gh release upload "$TAG" release/*.json --clobber
+          gh release upload "$TAG" release/* --clobber
           if [ "$building" = "true" ] && [ -n "$complete" ]; then
             gh release edit "$TAG" --prerelease=false --latest --title "Places snapshot ${TAG#snapshot-}" --notes-file release/notes.md
             echo "$TAG finished: $have of $wanted countries built this month."

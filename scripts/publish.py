@@ -21,29 +21,63 @@ latest, complete set until the new one is finished.
             python3 -I scripts/publish.py finish --current cur --previous prev \
                 --release release --countries "bd np" [--complete]
 
-Every country's release names: <cc>-places.json, <cc>-place_images.json,
-<cc>-version.json; and index.json for all.
+Every country's release names: <cc>.sqlite.gz (its places and photos in one SQLite
+database, see scripts/sqlite_db.py) and <cc>-version.json (when it was built, its
+counts, the database's size and sha256); and index.json for all.
 """
 
 import argparse
 import datetime
+import hashlib
 import json
 import pathlib
 import shutil
 import sys
+import tempfile
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+
+import sqlite_db
 
 MIN_SHARE = 0.8
-FORMAT = 1
-KINDS = ("places", "place_images")
+FORMAT = 2
 
 
-def names(cc: str) -> dict:
-    """The release's file names of one country."""
-    return {kind: f"{cc}-{kind}.json" for kind in KINDS}
+def db_name(cc: str) -> str:
+    """The release's database file of one country."""
+    return f"{cc}.sqlite.gz"
 
 
 def files_of(cc: str) -> list[str]:
-    return [*names(cc).values(), f"{cc}-version.json"]
+    return [db_name(cc), f"{cc}-version.json"]
+
+
+def package(
+    cc: str, places: list[dict], photos: dict, version: dict, release: pathlib.Path
+) -> dict:
+    """
+    One country's places and photos into `release` as <cc>.sqlite.gz, with its
+    <cc>-version.json; returns that version.
+    """
+    release.mkdir(parents=True, exist_ok=True)
+    version = {
+        k: v for k, v in version.items() if k not in ("files", "db_bytes", "db_sha256")
+    }
+    version["format"] = FORMAT
+    with tempfile.TemporaryDirectory() as tmp:
+        db = pathlib.Path(tmp) / f"{cc}.sqlite"
+        sqlite_db.write(db, places, photos, version)
+        sqlite_db.gzip_to(db, release / db_name(cc))
+    data = (release / db_name(cc)).read_bytes()
+    version |= {
+        "files": {"db": db_name(cc)},
+        "db_bytes": len(data),
+        "db_sha256": hashlib.sha256(data).hexdigest(),
+    }
+    (release / f"{cc}-version.json").write_text(
+        json.dumps(version, ensure_ascii=False, indent=1) + "\n"
+    )
+    return version
 
 
 def stage(
@@ -73,12 +107,12 @@ def stage(
             f"latest release's {old['places']}"
         )
         return "refused"
-    release.mkdir(parents=True, exist_ok=True)
-    for kind, name in names(cc).items():
-        shutil.copy(d / new["files"][kind], release / name)
-    new["files"] = names(cc)
-    (release / f"{cc}-version.json").write_text(
-        json.dumps(new, ensure_ascii=False, indent=1) + "\n"
+    package(
+        cc,
+        json.loads((d / new["files"]["places"]).read_text()),
+        json.loads((d / new["files"]["place_images"]).read_text()),
+        new,
+        release,
     )
     print(
         f"{cc}: {old['places']} → {new['places']} places"
@@ -122,7 +156,14 @@ def finish(
         "updated": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "complete": complete,
         "countries": {
-            cc: {"built": v["built"], "places": v["places"], "photos": v["photos"]}
+            cc: {
+                "built": v["built"],
+                "places": v["places"],
+                "photos": v["photos"],
+                "file": (v.get("files") or {}).get("db", db_name(cc)),
+                "bytes": v.get("db_bytes"),
+                "sha256": v.get("db_sha256"),
+            }
             for cc, v in sorted(versions.items())
         },
     }
@@ -141,8 +182,8 @@ def finish(
     missing = sorted(cc for cc, s in state.items() if s == "missing")
     if complete:
         head = (
-            "Places from Wikipedia and Wikidata, one set of files per country: "
-            "`<cc>-places.json`, `<cc>-place_images.json`, "
+            "Places from Wikipedia and Wikidata, one SQLite database per country: "
+            "`<cc>.sqlite.gz` (places, photos and a search index), with "
             "`<cc>-version.json`; `index.json` lists them."
         )
     else:

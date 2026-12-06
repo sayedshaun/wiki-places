@@ -248,7 +248,7 @@ def build_country(code: str, args, w: wiki.Wiki) -> dict | None:
                 "own open licence"
             ),
             "photos": (
-                "Wikimedia Commons, each photo under its own licence (place_images: "
+                "Wikimedia Commons, each photo under its own licence (photos: "
                 "author, license)"
             ),
         },
