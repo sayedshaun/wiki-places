@@ -18,17 +18,17 @@ import urllib.request
 
 def user_agent() -> str:
     """
-    Wikimedia asks every bot for a way to reach its operator: WIKI_PLACES_CONTACT (a URL
+    Wikimedia asks every bot for a way to reach its operator: WIKIPLACES_CONTACT (a URL
     or e-mail), else the GitHub repo running it.
     """
-    contact = os.environ.get("WIKI_PLACES_CONTACT") or (
+    contact = os.environ.get("WIKIPLACES_CONTACT") or (
         f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}"
         if os.environ.get("GITHUB_REPOSITORY") and os.environ.get("GITHUB_SERVER_URL")
         else ""
     )
     if not contact:
         raise SystemExit(
-            "Set WIKI_PLACES_CONTACT to a URL or e-mail where Wikimedia can reach "
+            "Set WIKIPLACES_CONTACT to a URL or e-mail where Wikimedia can reach "
             "you (their User-Agent policy)."
         )
     return f"wikiplaces/1.0 (monthly places snapshot; {contact})"

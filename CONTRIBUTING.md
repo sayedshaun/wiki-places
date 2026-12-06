@@ -13,7 +13,7 @@ Check a change with a quick build of that country before you open the pull reque
 
 ```
 make setup                                   # once: the pre-commit hooks (ruff, tests)
-WIKI_PLACES_CONTACT=you@example.com python3 -I scripts/build_places.py np --expect "Pashupatinath Temple"
+WIKIPLACES_CONTACT=you@example.com python3 -I scripts/build_places.py np --expect "Pashupatinath Temple"
 make check                                   # ruff, file checks and unit tests
 ```
 

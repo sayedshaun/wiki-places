@@ -47,6 +47,6 @@ clean: ## Remove build output and caches
 
 # Wikimedia asks every bot for a contact (sent in the User-Agent)
 _contact:
-	@test -n "$$WIKI_PLACES_CONTACT" || { \
-		echo "Set WIKI_PLACES_CONTACT to a URL or e-mail where Wikimedia can reach you:"; \
-		echo "  export WIKI_PLACES_CONTACT=you@example.com"; exit 1; }
+	@test -n "$$WIKIPLACES_CONTACT" || { \
+		echo "Set WIKIPLACES_CONTACT to a URL or e-mail where Wikimedia can reach you:"; \
+		echo "  export WIKIPLACES_CONTACT=you@example.com"; exit 1; }

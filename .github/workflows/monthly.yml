@@ -101,7 +101,7 @@ jobs:
           key: areas-${{ matrix.country }}-v1
       - name: Build ${{ matrix.country }}
         env:
-          WIKI_PLACES_CONTACT: ${{ vars.WIKI_PLACES_CONTACT }}
+          WIKIPLACES_CONTACT: ${{ vars.WIKIPLACES_CONTACT }}
         run: python3 -u -I scripts/build_places.py ${{ matrix.country }}
       - name: Add it to ${{ needs.plan.outputs.tag }}
         env:

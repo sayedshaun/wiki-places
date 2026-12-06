@@ -224,7 +224,7 @@ The build follows Wikimedia's [API etiquette](https://www.mediawiki.org/wiki/API
 [User-Agent policy](https://meta.wikimedia.org/wiki/User-Agent_policy):
 
 - **One request at a time** per country, at most two countries at once, with a short pause before each request.
-- **An honest User-Agent** that names the project and how to reach it (`WIKI_PLACES_CONTACT`, else this repository's address).
+- **An honest User-Agent** that names the project and how to reach it (`WIKIPLACES_CONTACT`, else this repository's address).
 - **Compressed answers** (gzip), and batches of 50 pages or items per request.
 - **`maxlag=5`:** while Wikimedia's servers are behind, the build waits as long as they ask. Only when a replica has stayed a little
   behind for two minutes (Wikidata's can for hours, seen from some data centres) does it accept up to 30 seconds of lag, for an hour.
@@ -262,7 +262,7 @@ Makefile                        shortcuts: make test, lint, format, check, build
 Python 3.11 or newer, standard library only. `make` lists the shortcuts.
 
 ```bash
-export WIKI_PLACES_CONTACT=you@example.com   # Wikimedia asks every bot for a contact
+export WIKIPLACES_CONTACT=you@example.com   # Wikimedia asks every bot for a contact
 make setup                                   # once: turn on the pre-commit hooks
 make test                                    # unit tests, no network
 make lint                                    # ruff, 88 columns (make format fixes)
@@ -283,7 +283,7 @@ No secrets are needed. Optional settings, under **Settings → Secrets and varia
 | Name | What |
 |---|---|
 | `COUNTRIES` | Countries to build, space separated, or `all` (the default) |
-| `WIKI_PLACES_CONTACT` | Contact sent to Wikimedia; the repository's address when unset |
+| `WIKIPLACES_CONTACT` | Contact sent to Wikimedia; the repository's address when unset |
 
 - **Start a build by hand:** go to **Actions → Monthly build → Run workflow**, and optionally name countries to build again.
 - **Finishing the month:** the month is finished when every country is in, or on the 10th at the latest. Any country still missing

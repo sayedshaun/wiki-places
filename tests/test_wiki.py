@@ -31,7 +31,7 @@ def answers(*bodies):
 BUSY = {"error": {"code": "maxlag", "lag": 7}}
 
 
-@mock.patch.dict("os.environ", {"WIKI_PLACES_CONTACT": "test"})
+@mock.patch.dict("os.environ", {"WIKIPLACES_CONTACT": "test"})
 class WaitTest(unittest.TestCase):
     def test_busy_server_is_waited_for_without_using_up_tries(self):
         w = wiki.Wiki(pause=0, tries=2, log=lambda *_: None)
@@ -75,7 +75,7 @@ class WaitTest(unittest.TestCase):
             w.get("https://example.org/w/api.php")
 
 
-@mock.patch.dict("os.environ", {"WIKI_PLACES_CONTACT": "test"})
+@mock.patch.dict("os.environ", {"WIKIPLACES_CONTACT": "test"})
 class WikidataTest(unittest.TestCase):
     def test_name_for_every_language_and_wikipedia_count(self):
         entity = {
